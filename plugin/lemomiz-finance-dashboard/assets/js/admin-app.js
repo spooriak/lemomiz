@@ -4021,6 +4021,12 @@
 					t.querySelector('.lmz-inv-add').addEventListener('click', function () {
 						(S({ qty: 1 }), D());
 					}),
+					['input', 'change'].forEach(function (e) {
+						r.addEventListener(e, function (e) {
+							var t = e.target.closest('.lmz-inv-item');
+							t && showRowDiscount(t);
+						});
+					}),
 					r.addEventListener('click', function (e) {
 						var t = e.target.closest('.lmz-inv-del');
 						t && (t.closest('.lmz-inv-item').remove(), D());
@@ -4129,13 +4135,41 @@
 					n('qty', 'تعداد', 'decimal') +
 					n('uom', 'واحد', '') +
 					n('unit', 'مبلغ واحد', 'decimal') +
-					n('discount', 'تخفیف', 'decimal')),
+					'<label class="lmz-inv-sm lmz-inv-disc"><span>تخفیف</span><span class="lmz-inv-dwrap"><input class="lmz-input" data-i="disc_value" inputmode="decimal" aria-label="مقدار تخفیف"><select class="lmz-select" data-i="disc_type" aria-label="نوع تخفیف"><option value="pct">درصد</option><option value="unit">تومان هر واحد</option></select></span></label><div class="lmz-inv-sm lmz-inv-dsum"><span>جمع تخفیف ردیف</span><output></output></div>'),
 					(t.querySelector('[data-i="name"]').value = e.name || ''),
 					(t.querySelector('[data-i="qty"]').value = i(String(null == e.qty ? 1 : e.qty))),
 					(t.querySelector('[data-i="uom"]').value = e.uom || 'عدد'),
 					(t.querySelector('[data-i="unit"]').value = i(q(String(Math.round(e.unit || 0))))),
-					(t.querySelector('[data-i="discount"]').value = i(q(String(Math.round(e.discount || 0))))),
-					r.appendChild(t));
+					(function () {
+						var n = e.discount > 0,
+							a = 'pct' === e.disc_type || 'unit' === e.disc_type ? e.disc_type : n ? 'unit' : 'pct',
+							l = e.disc_type
+								? +e.disc_value || 0
+								: n
+									? Math.round((e.discount / (+e.qty || 1)) * 10) / 10
+									: 0;
+						((t.querySelector('[data-i="disc_type"]').value = a),
+							(t.querySelector('[data-i="disc_value"]').value = l ? i(q(String(l))) : ''));
+					})(),
+					r.appendChild(t),
+					showRowDiscount(t));
+			}
+			// Row discount in toman: a percent of the row, or a per-unit amount times the quantity.
+			function discountOf(e, t, n, a) {
+				var l = e * t,
+					r = 'unit' === n ? e * a : (l * a) / 100;
+				return Math.max(0, Math.min(l, Math.round(r)));
+			}
+			function rowDiscount(e) {
+				return discountOf(
+					O(e.querySelector('[data-i="qty"]').value) || 0,
+					O(e.querySelector('[data-i="unit"]').value) || 0,
+					e.querySelector('[data-i="disc_type"]').value,
+					O(e.querySelector('[data-i="disc_value"]').value) || 0,
+				);
+			}
+			function showRowDiscount(e) {
+				e.querySelector('.lmz-inv-dsum output').textContent = z(rowDiscount(e)) + ' تومان';
 			}
 			function E(e) {
 				(l.querySelectorAll('[data-f]').forEach(function (e) {
@@ -4175,7 +4209,9 @@
 								qty: O(t.querySelector('[data-i="qty"]').value) || 0,
 								uom: t.querySelector('[data-i="uom"]').value.trim(),
 								unit: O(t.querySelector('[data-i="unit"]').value),
-								discount: O(t.querySelector('[data-i="discount"]').value),
+								disc_type: t.querySelector('[data-i="disc_type"]').value,
+								disc_value: O(t.querySelector('[data-i="disc_value"]').value) || 0,
+								discount: rowDiscount(t),
 							});
 					}),
 					(e.shipping = O(x('shipping'))),

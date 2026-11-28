@@ -3,7 +3,7 @@
  * Plugin Name:       Lemomiz Finance Dashboard
  * Plugin URI:        https://lemomiz.com
  * Description:       Private finance and management dashboard for Lemomiz. Lightweight, admin-only, connected to WooCommerce (read-only except stock updates when production is recorded).
- * Version:           1.19.6
+ * Version:           1.19.7
  * Author:            spooriak
  * Text Domain:       lemomiz-finance
  * Requires PHP:      7.4
@@ -14,7 +14,7 @@
 if (!defined('ABSPATH')) {
 	exit();
 }
-define('LEMOMIZ_FD_VERSION', '1.19.6');
+define('LEMOMIZ_FD_VERSION', '1.19.7');
 define('LEMOMIZ_FD_FILE', __FILE__);
 define('LEMOMIZ_FD_DIR', plugin_dir_path(__FILE__));
 define('LEMOMIZ_FD_URL', plugin_dir_url(__FILE__));

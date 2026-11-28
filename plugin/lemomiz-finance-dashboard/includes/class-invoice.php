@@ -123,6 +123,12 @@ class Lemomiz_FD_Invoice {
 		$cur = self::get($order_id, $kind);
 		return $cur ? $cur : $dup;
 	}
+	/** Row discount in toman: a percent of the row, or a per-unit amount times the quantity. */
+	public static function row_discount($qty, $unit, $type, $value) {
+		$gross = (float) $qty * (float) $unit;
+		$disc = 'unit' === $type ? (float) $qty * (float) $value : ($gross * (float) $value) / 100;
+		return (float) max(0, min($gross, round($disc)));
+	}
 	public static function seller() {
 		$g = function ($k) {
 			return (string) Lemomiz_FD_Settings::get($k, '');
@@ -156,12 +162,15 @@ class Lemomiz_FD_Invoice {
 			$qty = max(1, (float) $item->get_quantity());
 			$sub = (float) $item->get_subtotal();
 			$total = (float) $item->get_total();
+			$disc = round(max(0, $sub - $total), 2);
 			$items[] = [
 				'name' => wp_strip_all_tags($item->get_name()),
 				'qty' => $qty,
 				'uom' => 'عدد',
 				'unit' => round($sub / $qty, 2),
-				'discount' => round(max(0, $sub - $total), 2)
+				'disc_type' => $disc > 0 ? 'unit' : 'pct',
+				'disc_value' => $disc > 0 ? round($disc / $qty, 2) : 0,
+				'discount' => $disc
 			];
 		}
 		foreach ($order->get_fees() as $fee) {
@@ -170,6 +179,8 @@ class Lemomiz_FD_Invoice {
 				'qty' => 1,
 				'uom' => 'خدمت',
 				'unit' => round((float) $fee->get_total(), 2),
+				'disc_type' => 'pct',
+				'disc_value' => 0,
 				'discount' => 0
 			];
 		}
@@ -285,13 +296,20 @@ class Lemomiz_FD_Invoice {
 			if (!is_array($it) || '' === trim((string) ($it['name'] ?? ''))) {
 				continue;
 			}
-			$items[] = [
+			$row = [
 				'name' => $txt($it['name']),
 				'qty' => $num($it['qty'] ?? 1),
 				'uom' => $txt($it['uom'] ?? 'عدد', 20),
 				'unit' => $num($it['unit'] ?? 0),
 				'discount' => $num($it['discount'] ?? 0)
 			];
+			$type = (string) ($it['disc_type'] ?? '');
+			if (in_array($type, ['pct', 'unit'], true)) {
+				$row['disc_type'] = $type;
+				$row['disc_value'] = $num($it['disc_value'] ?? 0);
+				$row['discount'] = self::row_discount($row['qty'], $row['unit'], $type, $row['disc_value']);
+			}
+			$items[] = $row;
 		}
 		return [
 			'title' => $txt($raw['title'] ?? '', 60),

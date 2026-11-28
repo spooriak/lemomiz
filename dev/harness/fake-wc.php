@@ -1,0 +1,6 @@
+<?php
+// A single fake WooCommerce order (9001) for tests and the browser harness.
+class Lemomiz_FD_WooCommerce_Reader { public static function is_active() { return true; } public static function normalize_payment_title( $t ) { return (string) $t; } public static function get_order_basic( $id ) { return array( 'number' => (string) $id ); } }
+class WC_Order_Item_Product { public $d; public function __construct( $d ) { $this->d = $d; } public function get_quantity() { return $this->d[0]; } public function get_subtotal() { return $this->d[1]; } public function get_total() { return $this->d[2]; } public function get_name() { return $this->d[3]; } }
+class WC_Order { public function get_type() { return 'shop_order'; } public function get_status() { return 'completed'; } public function get_items() { return array( new WC_Order_Item_Product( array( 100, 5000000, 4800000, 'X' ) ), new WC_Order_Item_Product( array( 2, 1000, 1000, 'Y' ) ) ); } public function get_fees() { return array(); } public function get_date_created() { return null; } public function get_order_number() { return '9001'; } public function __call( $n, $a ) { return ''; } }
+function wc_get_order( $id ) { return new WC_Order(); }
