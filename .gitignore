@@ -1,0 +1,5 @@
+dev/tools/node_modules/
+dev/wordpress/
+dev/build/
+dist/
+*.zip
