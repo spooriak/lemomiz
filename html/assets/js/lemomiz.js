@@ -502,6 +502,58 @@
     }
   });
 
+
+  /* ---------- home: multi-buy tiers (quantity tabs reprice every card) ---------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-tier]');
+    if (!t) return;
+    var q = t.getAttribute('data-tier');
+    $$('[data-tier]').forEach(function (b) { b.classList.toggle('active', b === t); b.setAttribute('aria-pressed', b === t); });
+    $$('[data-tiers]').forEach(function (card) {
+      var d = JSON.parse(card.getAttribute('data-tiers'))[q];
+      if (!d) return;
+      $('[data-t-sub]', card).textContent = d.sub;
+      $('[data-t-now]', card).textContent = d.now;
+      $('[data-t-reg]', card).textContent = d.reg;
+      $('[data-t-pct]', card).textContent = d.pct;
+    });
+  });
+
+  /* ---------- horizontal sliders: arrows appear only when there is more to scroll,
+     progress line underneath shows (and sets) the position ---------- */
+  function initSliders() {
+    $$('[data-slider]').forEach(function (sl) {
+      var track = $('.sl-track', sl), prev = $('.sl-btn.prev', sl), next = $('.sl-btn.next', sl);
+      var bar = $('.sl-bar', sl), thumb = bar && $('span', bar);
+      var gap = function () { return parseFloat(getComputedStyle(track).columnGap) || 20; };
+      var sync = function () {
+        var max = track.scrollWidth - track.clientWidth, pos = Math.abs(track.scrollLeft);
+        if (prev) prev.disabled = pos < 4;
+        if (next) next.disabled = pos > max - 4;
+        if (bar) {
+          bar.classList.toggle('off', max < 4);
+          var ratio = track.clientWidth / track.scrollWidth, frac = max ? pos / max : 0;
+          thumb.style.width = (ratio * 100) + '%';
+          thumb.style.transform = 'translateX(' + (frac * (1 - ratio) * bar.clientWidth) + 'px)'; /* track runs left to right */
+        }
+      };
+      [prev, next].forEach(function (b) {
+        if (!b) return;
+        b.addEventListener('click', function () {
+          var card = $('li', track), step = card ? card.getBoundingClientRect().width + gap() : track.clientWidth * 0.8;
+          track.scrollBy({ left: +b.getAttribute('data-dir') * step, behavior: 'smooth' }); /* next (+1) scrolls right */
+        });
+      });
+      if (bar) bar.addEventListener('click', function (e) {
+        var r = bar.getBoundingClientRect(), frac = (e.clientX - r.left) / r.width;
+        track.scrollTo({ left: frac * (track.scrollWidth - track.clientWidth), behavior: 'smooth' });
+      });
+      track.addEventListener('scroll', sync, { passive: true });
+      window.addEventListener('resize', sync);
+      sync();
+    });
+  }
+
   /* small API for page-specific scripts (e.g. pdp.js) */
   window.LMZ = { addToCart: addToCart, money: money, fa: faDigits, toast: toast, openPanel: openPanel, closePanels: closePanels };
 
@@ -511,6 +563,7 @@
   initMega();
   initToc();
   initYalda();
+  initSliders();
   initPromo();
   updateCount();
   syncWishButtons();

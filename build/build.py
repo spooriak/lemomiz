@@ -321,7 +321,7 @@ def layout(fname, title, body, active='', desc='', body_class='', variant='', he
 <meta name="theme-color" content="#f8f6ef">
 <link rel="icon" href="assets/img/favicon.png">
 <link rel="preload" href="assets/fonts/IRANYekanX-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/css/lemomiz.css?v={VER}">
+<link rel="stylesheet" href="assets/css/base.css?v={VER}">
 <link rel="stylesheet" href="assets/css/theme.css?v={VER}">
 <script>/* preview only: apply the guest / logged-in state before paint (WordPress sets body.logged-in itself) */
 try{{document.documentElement.setAttribute('data-auth',JSON.parse(localStorage.getItem('lmz_auth'))==='in'?'in':'out')}}catch(e){{document.documentElement.setAttribute('data-auth','out')}}</script>
@@ -596,8 +596,6 @@ def mini_icon(name):
             f'stroke-linejoin="round" aria-hidden="true">{paths[name]}</svg>')
 
 
-
-
 # --- variant families: separate WooCommerce products that are really sizes/colours of one item
 COLOR_NAME = {'d': 'خاکستری تیره', 'l': 'خاکستری روشن'}
 FAMILY_DEF = {
@@ -773,8 +771,6 @@ def reviews_block(p):
 </div></section>'''
 
 
-
-
 def product_ld(p, buy):
     price, reg, _ = pinfo(buy)
     obj = {'@context': 'https://schema.org', '@type': 'Product', 'name': p['name'], 'sku': p.get('sku') or str(p['id']),
@@ -789,6 +785,82 @@ def product_ld(p, buy):
 
 def kattr(d, key):
     return f' data-{key}="{d[key]}"' if d.get(key) else ''
+
+
+# ---- ugmonk-style variant pickers for products that come in colours / sizes
+QTY_TIERS = [(1, None), (2, 0.15), (4, 0.36), (10, 0.53)]  # sample multi-buy pricing, same as the home page
+COLOR_BAR = {'خاکستری تیره': ('#3d3d3b', '#fff'), 'خاکستری روشن': ('#cfcdc6', '#111'), 'مشکی': ('#151515', '#fff'), 'سفید': ('#f1efe9', '#111'),
+             'نقره‌ای': ('#c9cbcd', '#111'), 'طلایی': ('#c8a456', '#111')}
+FA_DIGITS = str.maketrans('۰۱۲۳۴۵۶۷۸۹', '0123456789')
+
+
+def dims_wh(q):
+    m = re.search(r'سایز\s*([۰-۹0-9]+)\s*در\s*([۰-۹0-9]+)', ptxt(q['short_description'])) or re.search(r'([۰-۹0-9]+)\s*[×x]\s*([۰-۹0-9]+)', q['name'])
+    if not m:
+        return None
+    a, b = int(m.group(1).translate(FA_DIGITS)), int(m.group(2).translate(FA_DIGITS))
+    return (max(a, b), min(a, b))
+
+
+def size_icon(q, key):
+    wh = dims_wh(q)
+    if wh:
+        w, h = wh
+        scale = 64 / max(w, h)
+        bw, bh = max(18, round(w * scale)), max(14, round(h * scale))
+        return f'<span class="sz-ico" style="width:{bw}px;height:{bh}px">{fa(h)}×{fa(w)}</span>'
+    n = 4 if key == '4' else 1
+    return '<span class="sz-ico multi">' + '<i></i>' * n + '</span>'
+
+
+def qty_cards(q):
+    price, reg, _ = pinfo(q)
+    out = ''
+    for i, (n, d) in enumerate(QTY_TIERS):
+        total = price if d is None else thousand(reg * n * (1 - d))
+        save = reg * n - total
+        badge = f'<span class="save-badge">{money_plain(save)} صرفه‌جویی</span>' if save > 0 else ''
+        unit = f'هر عدد {money_plain(thousand(total / n))}' if n > 1 else 'تک'
+        out += (f'<button type="button" class="qty-card{" active" if i == 0 else ""}" data-qty-pick="{n}" aria-pressed="{str(i == 0).lower()}">{badge}'
+                f'<b>{fa(n)} عدد</b><small>{unit}</small></button>')
+    return f'<h3 class="opt-title">تعداد</h3><div class="qty-cards">{out}</div>'
+
+
+def variant_pickers(p, color_opts, sizes):
+    """Colour cards with a coloured label bar, large size cards with a to-scale outline, qty cards."""
+    out = ''
+    if color_opts:
+        cards = ''
+        for c in color_opts:
+            bg, fg = COLOR_BAR.get(c['label'], ('#ddd', '#111'))
+            cards += (f'<button type="button" class="fmt{" active" if c["active"] else ""}{" oos" if c["oos"] else ""}" data-go="{c["id"]}"{kattr(c, "ck")} aria-pressed="{str(c["active"]).lower()}">'
+                      f'<span class="ph"><img src="{c["img"]}" alt=""></span><span class="bar" style="background:{bg};color:{fg}">{c["label"]}</span>'
+                      f'{"<span class=fmt-oos>ناموجود</span>" if c["oos"] else ""}</button>')
+        active = next(c['label'] for c in color_opts if c['active'])
+        out += f'<h3 class="opt-title">رنگ: <b data-color-label>{active}</b></h3><div class="fmts">{cards}</div>'
+    else:
+        attr, cols = colors(p)
+        if cols:
+            cards = ''
+            for c in cols:
+                bg, fg = COLOR_BAR.get(c, (SWATCH.get(c, '#ddd'), '#111'))
+                cards += (f'<button type="button" class="fmt" data-pick-color="{c}" aria-pressed="false"><span class="ph swatch" style="background:{bg}"></span>'
+                          f'<span class="bar" style="background:{bg};color:{fg}">{c}</span></button>')
+            out += f'<h3 class="opt-title">{attr}: <b data-color-label>انتخاب کنید</b></h3><div class="fmts" data-color-required>{cards}</div>'
+    if sizes and p['type'] != 'grouped':
+        cards = ''
+        active = ''
+        for z in sizes:
+            q = z['p']
+            d = dims(q)
+            if z['active']:
+                active = z['label'] + (f'، {d}' if d else '')
+            tag = f'<span class="tag {z["tag"][1]}">{z["tag"][0]}</span>' if z['tag'] else ''
+            cards += (f'<button type="button" class="szc{" active" if z["active"] else ""}{"" if q["is_in_stock"] else " oos"}" data-go="{q["id"]}"{kattr(z, "sk")} '
+                      f'data-size-text="{z["label"]}{"، " + d if d else ""}" aria-pressed="{str(z["active"]).lower()}">{tag}'
+                      f'<span class="t"><b>{z["label"]}</b><small>{d or ("پک ۴ عددی" if z.get("sk") == "4" else "تکی")}</small></span>{size_icon(q, z.get("sk"))}</button>')
+        out += f'<h3 class="opt-title">سایز: <b data-size-label>{active}</b></h3><div class="szcs">{cards}</div>'
+    return out
 
 
 def page_product_v2(p):
@@ -839,11 +911,14 @@ def page_product_v2(p):
                       f'<span class="pr">{opt_price(q)}{oos}</span></button>')
         size_html = f'<h3 class="opt-title">{"انتخاب محصول" if p["type"] == "grouped" else "انتخاب سایز"}</h3><div class="sizes">{cards}</div>'
 
+    has_variants = bool(color_opts) or bool(colors(p)[1]) or (bool(sizes) and p['type'] != 'grouped')
+    if has_variants:
+        color_html, size_html = variant_pickers(p, color_opts, sizes), ''
     buy_id = sizes[0]['id'] if p['type'] == 'grouped' and sizes else p['id']
     buy_p = PBYID.get(buy_id, p)
     bprice, breg, _ = pinfo(buy_p)
     in_stock = buy_p['is_in_stock']
-    atc_label = (f'افزودن به سبد خرید<span class="atc-sep" aria-hidden="true"></span>' + (old_price(breg) + ' ' if breg > bprice else '') + f'<span data-atc-price>{money(bprice)}</span>') if in_stock else 'ناموجود، خبرم کن'
+    atc_label = (f'افزودن به سبد خرید<span class="atc-sep" aria-hidden="true"></span>' + (old_price(breg) + ' ' if breg > bprice else '') + f'<span data-atc-price>{money(bprice)}</span>') if in_stock else 'اطلاع از موجود شدن'
     inst = ''
     if in_stock:
         inst = (f'<p class="inst-line">{CLOVER}<img src="https://lemomiz.com/wp-content/plugins/snapppay-woocommerce-gateway/assets/images/logo-bg.png" alt="">'
@@ -868,21 +943,20 @@ def page_product_v2(p):
         fmap = {f'{c}|{k}': bs[fam_slug(fk[0], c, k)] for c in ('d', 'l') for k, _ in FAMILY_DEF[fk[0]]['sizes'] if fam_slug(fk[0], c, k) in bs}
         fam_attr = f" data-family='{json.dumps(fmap)}'"
     summary = f'''<div class="ps" data-pid="{buy_id}"{fam_attr}>
-<h1 class="h-serif">{esc(title)}</h1>
-{f'<div class="variant-name" data-variant-name>{vname}</div>' if vname else ''}
+<h1 class="h-serif" data-pname>{esc(p['name'] if has_variants else title)}</h1>
+{f'<div class="variant-name" data-variant-name>{vname}</div>' if vname and not has_variants else ''}
 {f'<p class="lead">{esc(lead)}</p>' if lead else ''}
 <div class="stars-row">{stars_svg(5)}<a href="#reviews">{fa(p["review_count"] or 46)} نظر</a></div>
 <div data-price-wrap>{price_block(buy_p)}</div>
 <hr>
-{color_html}{size_html}
+{color_html}{size_html}{qty_cards(buy_p) if has_variants and in_stock else ''}
 <button class="atc atc-main" type="button" data-atc="{buy_id}"{'' if in_stock else ' data-notify'}>{atc_label}</button>
-{f'<p class="atc-note">قیمت‌های {SALE_NAME} {SALE_ENDS} معتبر است</p>' if in_stock and breg > bprice else ''}
+{f'<p class="atc-note">قیمت ویژه {SALE_NAME} {SALE_ENDS}</p>' if in_stock and breg > bprice else ''}
 {inst}
-<div class="trust3"><div>{mini_icon('truck')}ارسال رایگان بالای ۲ میلیون</div><div>{mini_icon('pin')}طراحی و ساخت در مشهد</div><div>{mini_icon('shield')}ضمانت اصالت و کیفیت</div></div>
+<div class="trust3"><div>{mini_icon('truck')}ارسال رایگان سفارش‌های بالای ۲ میلیون</div><div>{mini_icon('pin')}طراحی و ساخت ایران</div><div>{mini_icon('shield')}ضمانت کیفیت ساخت</div></div>
 <div class="wish-line"><button type="button" data-wish="{p["id"]}">{icon('heart')} افزودن به علاقه‌مندی‌ها</button><button type="button" data-share>{icon('share')} اشتراک‌گذاری</button></div>
 <div class="acc">
-  <details open><summary>چرا دوستش خواهید داشت</summary><div class="body">{why or '<p>محصولی ساده، بادوام و ساخته‌شده از مواد اولیه طبیعی برای میز کار شما.</p>'}</div></details>
-  <details><summary>توضیحات کامل</summary><div class="body entry" style="font-size:15px">{desc or '<p class="muted">توضیحاتی ثبت نشده است.</p>'}</div></details>
+  <details open><summary>چرا دوستش خواهید داشت</summary><div class="body">{why or '<p>محصولی ساده و ماندگار، از متریال طبیعی و ممتاز؛ برای میز کاری که سطح کار شما را بالاتر می‌برد.</p>'}</div></details>
   <details><summary>مشخصات و ابعاد</summary><div class="body"><table>{attrs_rows}</table></div></details>
   <details><summary>ارسال و مرجوعی</summary><div class="body"><ul><li>ارسال به سراسر ایران با پست پیشتاز و تیپاکس</li><li>آماده‌سازی و ارسال سفارش‌ها ۱ تا ۳ روز کاری</li><li>۷ روز ضمانت بازگشت کالا در صورت مغایرت یا آسیب‌دیدگی</li></ul><p><a href="terms.html">قوانین کامل ارسال و مرجوعی ←</a></p></div></details>
 </div>
@@ -891,24 +965,25 @@ def page_product_v2(p):
     addons = [x for x in by_slugs('coasters-f-d-4', 'felt-cable-organizers', 'mouspad-f-d-l', 'wrist-rest-right-hand-d', 'analog-paper-daily', 'coaster-f-l-1', 'notepad-refills-pack-slim') if x['id'] != p['id']]
     setups = [x for x in by_slugs('desk-organizer-small-pack', 'desk-organizer-medium-pack', 'desk-organizer-special-pack', 'monitor-stand', 'notepad-stand', 'metal-box-package') if x['id'] != p['id']]
     principles = [
-        (UP + '2025/12/header-big-5-min.png', 'کیفیت در سادگی', 'کیفیت در سادگی، پیش‌شرط کیفیت در پیچیدگی است. ما چیزهای کمتر ولی بهتر می‌سازیم.'),
-        (UP + '2024/01/elt-desk-pad-light-mediumplus-gal4-min.png', 'ساخته‌شده برای ماندن', 'محصولاتی که سال‌ها دوام بیارند و تا آخرین روز، به خوبی روز اول کار کنن.'),
-        (UP + '2022/07/1401-05-09-00.36.57.jpg', 'جزئیات، یعنی احترام', 'ساعت‌ها روی کوچک‌ترین جزئیات وقت می‌گذاریم تا شما مجبور نباشین نقص‌ها رو تحمل کنین.'),
+        (UP + '2025/12/header-big-5-min.png', 'کیفیت در سادگی', 'کیفیت در سادگی، پیش‌شرط کیفیت در پیچیدگی است. کمتر می‌سازیم، اما بهتر.'),
+        (UP + '2024/01/elt-desk-pad-light-mediumplus-gal4-min.png', 'ساخته‌شده برای ماندن', 'متریالی را برمی‌گزینیم که سال‌ها بماند و تا آخرین روز، همان حس روز نخست را داشته باشد.'),
+        (UP + '2022/07/1401-05-09-00.36.57.jpg', 'جزئیات، یعنی احترام', 'ساعت‌ها صرف کوچک‌ترین جزئیات می‌کنیم، تا شما تنها به کارتان بیندیشید.'),
     ]
     pcards = ''.join(f'<div class="pcard"><div class="ph"><img src="{im}" alt="" loading="lazy"></div><div class="t"><h3>{t}</h3><p>{d}</p></div></div>' for im, t, d in principles)
     sticky_img = img_src(imgs[0])
 
     body = f'''<div class="container">{crumbs(trail)}
 <div class="pdp">{gallery}{summary}</div></div>
-{rail('به ستاپت اضافه کن', '', addons, 'rail-addons')}
-<section class="sec sand"><div class="container"><div class="sec-head"><div><h2>اصول لمومیز</h2><p>این اصول راهنمای هر چیزی است که طراحی می‌کنیم، می‌سازیم و ارسال می‌کنیم.</p></div></div><div class="principles">{pcards}</div></div></section>
-<section class="story"><img src="{UP}2024/01/elt-desk-pad-light-mediumplus-gal1-min.png" alt="" loading="lazy"><div class="in"><h2>طراحی و ساخت در مشهد</h2><p>هر سفارش با دقت و به دست تیم ما در کارگاه لمومیز بسته‌بندی می‌شود.</p><a class="btn-ghost" href="about.html">داستان ما ←</a></div></section>
+{f'<section class="sec pd-desc" id="description"><div class="container-narrow"><div class="sec-title sm"><h2>درباره این محصول</h2></div><div class="entry">{desc}</div></div></section>' if desc else ''}
+{rail('تکمیل‌کننده‌های میز شما', 'جزئیاتی که یک میز خوب را به میزی ممتاز بدل می‌کند', addons, 'rail-addons')}
+<section class="sec sand"><div class="container"><div class="sec-head"><div><h2>اصول لمومیز</h2><p>اصولی که در طراحی، ساخت و بسته‌بندی هر قطعه به آن‌ها وفاداریم.</p></div></div><div class="principles">{pcards}</div></div></section>
+{story_band()}
 {reviews_block(p)}
-{rail('ستاپ کامل خودت رو پیدا کن', 'پک‌های آماده برای یک میز کار مرتب و گرم', setups, 'rail-setups')}
+{rail('مجموعه‌های کامل لمومیز', 'هماهنگ، آماده و درخور یک میز کار حرفه‌ای', setups, 'rail-setups')}
 <div class="sticky-atc" aria-hidden="true" data-sticky><img src="{sticky_img}" alt=""><div class="t"><b>{esc(p["name"])}</b><span data-sticky-price>{(old_price(breg) + ' <span class=now>' + money(bprice) + '</span>') if breg > bprice else money(bprice)}</span></div>
-<button class="atc" type="button" data-atc-proxy{'' if in_stock else ' disabled'}>{'افزودن به سبد' if in_stock else 'ناموجود'}</button></div>
+<button class="atc" type="button" data-atc-proxy{'' if in_stock else ' disabled'}>{'افزودن به سبد خرید' if in_stock else 'ناموجود'}</button></div>
 <div class="offer" data-offer role="dialog" aria-modal="true" aria-label="پیشنهاد ویژه"><div class="box"><div class="ph"><img src="{UP}2024/01/elt-desk-pad-light-mediumplus-gal2-min.png" alt=""></div>
-<div class="c"><h3>اولین خریدت، ۱۰٪ ارزون‌تر</h3><p>شماره موبایلت رو بنویس تا کد تخفیف و خبر جشنواره‌ها رو برات پیامک کنیم.</p>
+<div class="c"><h3>۱۰٪ تخفیف نخستین خرید</h3><p>شماره موبایل خود را وارد کنید تا کد تخفیف و دعوت‌نامه جشنواره‌ها برایتان ارسال شود.</p>
 <form data-offer-form><label class="sr-only" for="offer-m">شماره موبایل</label><input id="offer-m" type="tel" inputmode="numeric" placeholder="۰۹۱۲۰۰۰۰۰۰۰" required><button class="atc" style="margin-top:10px">ارسال کد تخفیف</button></form>
 <button class="no" type="button" data-offer-close>نه، ممنون</button><small style="opacity:.5">پیشنهاد نمونه</small></div>
 <button class="x" type="button" data-offer-close aria-label="بستن">×</button></div></div>
@@ -1056,53 +1131,6 @@ def header(active=''):
 FOOTER_SHOP = [('🎁 جشنواره یلدا', 'yalda.html'), ('دسک پد نمدی', 'category-desk-pads.html'), ('ماوس پد نمدی', 'category-mousepads.html'), ('زیرلیوانی نمدی', 'category-coaster.html'),
                ('نظم‌دهنده میز کار', 'category-organizers.html'), ('نوت پد فلزی', 'category-notepad.html'), ('استند یادداشت', 'category-paper-stands.html'),
                ('پایه مانیتور', 'category-monitor-stand.html'), ('پک‌های ویژه', 'category-special-pack.html')]
-FOOTER_HELP = [('پیگیری سفارش', 'order-tracking.html'), ('ارسال و مرجوعی', 'terms.html'), ('سوالات متداول', 'contact.html#faq'),
-               ('حساب کاربری', 'my-account.html'), ('شرایط و قوانین', 'terms.html'), ('حریم خصوصی', 'privacy.html')]
-FOOTER_ABOUT = [('داستان لمومیز', 'about.html'), ('مجله لمومیز', 'blog.html'), ('هدایای سازمانی و خرید عمده', 'bulk-purchase.html'),
-                ('تماس با ما', 'contact.html'), ('فهرست صفحات', 'pages.html')]
-
-
-def footer():
-    def col(title, links):
-        return f'<nav class="ft-col" aria-label="{title}"><h3>{title}</h3><ul>' + ''.join(f'<li><a href="{h}">{t}</a></li>' for t, h in links) + '</ul></nav>'
-
-    def badge(item):
-        href, img, alt = item
-        im = f'<img src="{img}" alt="{alt}" referrerpolicy="origin" loading="lazy">'
-        return f'<a href="{href}" target="_blank" rel="noopener" referrerpolicy="origin" title="{alt}">{im}</a>' if href else f'<span title="{alt}">{im}</span>'
-
-    trust = ''.join(badge(t) for t in TRUST[:2])
-    pay = ''.join(badge(t) for t in TRUST[2:])
-    return f'''
-<footer class="ft">
-  <div class="ft-news"><div class="container">
-    <div><h2>خبرنامه لمومیز</h2><p>اول از همه از محصولات جدید، جشنواره‌ها و نکته‌های چیدمان میز کار باخبر شو.</p></div>
-    <form data-demo-form="عضویت در خبرنامه ثبت شد (نمونه)"><label class="sr-only" for="ft-m">شماره موبایل یا ایمیل</label><input id="ft-m" required placeholder="شماره موبایل یا ایمیل"><button>عضویت</button></form>
-  </div></div>
-  <div class="container ft-main">
-    <div class="ft-brand"><img src="assets/img/logo.svg" alt="lemomiz" width="120" height="24">
-      <p>لمومیز، استودیوی طراحی و ساخت اکسسوری میز کار در مشهد است. دسک پد و ماوس پد نمدی، زیرلیوانی، نوت پد فلزی و نظم‌دهنده‌های میز کار را از مواد اولیه طبیعی و بادوام می‌سازیم.</p>
-      <ul class="ft-contact">
-        <li>{icon('phone')}<a href="tel:+989373293393">۰۹۳۷۳۲۹۳۳۹۳</a></li>
-        <li>{icon('mail')}<a href="mailto:support@lemomiz.com">support@lemomiz.com</a></li>
-        <li>{icon('clock')}<span>شنبه تا پنجشنبه، ۱۰ تا ۱۷</span></li>
-        <li>{icon('pin')}<span>مشهد، بلوار مجد، مجتمع مجد ۲</span></li>
-      </ul>
-      {social_links()}
-    </div>
-    {col('فروشگاه', FOOTER_SHOP)}
-    {col('خدمات مشتریان', FOOTER_HELP)}
-    {col('لمومیز', FOOTER_ABOUT)}
-  </div>
-  <div class="container ft-trust">
-    <h3>نمادهای اعتماد</h3><div class="ft-badges">{trust}</div>
-    <h3>پرداخت امن و اقساطی</h3><div class="ft-badges">{pay}</div>
-  </div>
-  <div class="ft-bottom"><div class="container">
-    <span>© ۱۴۰۵ لمومیز. تمامی حقوق برای استودیو لمومیز محفوظ است.</span>
-    <ul><li><a href="terms.html">قوانین</a></li><li><a href="privacy.html">حریم خصوصی</a></li><li>ارسال به سراسر ایران</li></ul>
-  </div></div>
-</footer>'''
 
 
 # ---------------------------------------------------------------- product card
@@ -1182,6 +1210,8 @@ def sec_title(title, sub='', tag='h2'):
 
 
 SAMPLE_QUOTES = [
+    ('lemo-P10-01-min-q09a57johfjdcrlxax2iufal4i9ist6o4oic5p09kg.png', 'میز کارم حالا همان‌قدر آرام است که می‌خواستم؛ هر جزئیاتش پیداست که با وسواس ساخته شده.', 'سارا م.', 'معمار'),
+    ('lemo-P02-qmz9gv1csxipazwmjjyxlyl2gaantl7a6lhkcmr628.jpg', 'نوت پد فلزی، مهم‌ترین ابزار صبح‌های من شده؛ سنگین، دقیق و واقعا لوکس.', 'رضا ن.', 'مدیر محصول'),
     ('lemo-P01-01-min-q09a2ljthzyp3regjsftx30hpz4tf2tifr9s60vmuo.png', 'از وقتی دسک‌پد لمومیز رو گذاشتم، میز کارم آروم‌تر و مرتب‌تر شده و دیگه دلم نمیاد شلوغش کنم.', 'مریم ک.', 'طراح محصول'),
     ('lemo-P04-01-min-q09a3xhl6jsbjvgtrv5sy8x00mkjbn3tmcjjn4wk1c.png', 'برای تیم ۸ نفره‌مون هدیه گرفتیم. کیفیت دوخت و بسته‌بندی واقعا حرفه‌ای بود.', 'امیرحسین ت.', 'مدیر استودیو'),
     ('lemo-P07-01-min-q09a4lxe48prxqhbt5q3r2qzgn82vrsudpi64bwbjk.png', 'لیست کارهای آنالوگ کمکم کرد صبح‌ها با تمرکز شروع کنم و گوشی رو کنار بذارم.', 'علی ر.', 'برنامه‌نویس'),
@@ -1189,121 +1219,13 @@ SAMPLE_QUOTES = [
 ]
 
 
-def quotes_block(title='مورد علاقه هزاران میز کار'):
-    q = ''.join(f'<figure class="quote"><div class="ph"><img src="{UP}elementor/thumbs/{im}" alt="" loading="lazy"></div><blockquote>«{t}»</blockquote><cite>{n}<small>{r}</small></cite></figure>'
-                for im, t, n, r in SAMPLE_QUOTES)
-    return (f'<section class="sec"><div class="container"><div class="stars-head">{stars_svg(5)}</div>{sec_title(title, "آنچه مشتری‌ها درباره لمومیز می‌گویند (نمونه)")}'
-            f'<div class="quotes">{q}</div></div></section>')
-
-
-def story_band(h='h2'):
-    return (f'<section class="story"><img src="{UP}2024/01/elt-desk-pad-light-mediumplus-gal1-min.png" alt="" loading="lazy"><div class="in">'
-            f'<{h}>طراحی و ساخت در مشهد</{h}><p>هر سفارش با دقت و به دست تیم ما در کارگاه لمومیز بسته‌بندی می‌شود.</p><a class="btn-ghost" href="about.html">داستان ما ←</a></div></section>')
-
-
 BRANDS = ['bit', 'celever', 'dg', 'doctor', 'gashtavar', 'goldiran', 'hamrah1', 'herba', 'ilia', 'limo', 'mammut', 'max', 'mofid', 'petro', 'rand', 'snapp', 'vda', 'yazd']
 
 
-def logos_strip():
-    imgs = ''.join(f'<img src="{UP}2025/10/{b}.png" alt="{b}" height="44">' for b in BRANDS)
-    return f'<section class="logos" aria-label="برندهای همکار"><div class="container"><span>مورد اعتماد:</span><div class="row">{imgs}</div></div></section>'
-
-
 # ---------------------------------------------------------------- home
-def page_home():
-    thumbs = UP + 'elementor/thumbs/'
-    hero = f'''<section class="hero2"><img src="{UP}2024/01/elt-desk-pad-light-mediumplus-gal3-min.png" alt="میز کار با دسک پد نمدی لمومیز">
-<div class="in"><span class="pill">{SALE_NAME}، فقط {SALE_ENDS}</span>
-<h1>اکسسوری میز کار لمومیز</h1><p>دسک پد و ماوس پد نمدی، زیرلیوانی، نوت پد فلزی و نظم‌دهنده‌های میز کار؛ طراحی و ساخت در مشهد، تا ۳۰٪ تخفیف.</p>
-<a class="btn-red" href="yalda.html">خرید از جشنواره ←</a></div></section>'''
-
-    gifts = []
-    for slug, ribbon, desc in [('desk-organizer-special-pack', 'پرفروش‌ترین پک', 'همه چیز برای یک میز کار مرتب و گرم'),
-                               ('notepad-slim-silver', '', 'دفترچه‌ای فلزی که سال‌ها کنارت می‌مونه'),
-                               ('desk-organizer-medium-pack', '', 'دسک پد، ماوس پد و زیرلیوانی در یک پک')]:
-        p = by_slugs(slug)[0]
-        price, reg, _ = pinfo(p)
-        pr = f'{old_price(reg)}<b>{money(price)}</b>' if reg > price else f'<b class="regular">{money(price)}</b>'
-        rib = f'<span class="ribbon">{ribbon}</span>' if ribbon else (f'<span class="pc-badge save-badge">{fa(discount(p))}٪ تخفیف</span>' if discount(p) else '')
-        gifts.append(f'<div class="feat"><a class="ph" href="product-{slug}.html">{rib}<img {img_attrs(p["images"][0], "(max-width:900px) 90vw, 33vw")} alt="{esc(p["name"])}" loading="lazy"></a>'
-                     f'<h3><a href="product-{slug}.html">{esc(p["name"])}</a></h3><p>{desc}</p><a class="pc-price" href="product-{slug}.html">{pr}<span class="arr">←</span></a></div>')
-
-    bands = ''
-    tabs = ''
-    for i, (c, label) in enumerate([('d', 'خاکستری تیره'), ('l', 'خاکستری روشن')]):
-        cards = ''
-        for key, name in FAMILY_DEF['deskpad']['sizes']:
-            q = by_slugs(fam_slug('deskpad', c, key))
-            if not q:
-                continue
-            q = q[0]
-            price, reg, _ = pinfo(q)
-            pr = f'{old_price(reg)}<b>{money(price)}</b>' if reg > price else f'<b class="regular">{money(price)}</b>'
-            flag = f'<span class="pc-badge save-badge">{fa(discount(q))}٪ تخفیف</span>' if discount(q) and q['is_in_stock'] else ('<span class="pc-badge tag dark">ناموجود</span>' if not q['is_in_stock'] else '')
-            cards += (f'<a class="sb-card" href="product-{q["slug"]}.html"><span class="ph" style="display:block">{flag}<img {img_attrs(q["images"][0])} alt="{esc(q["name"])}" loading="lazy"></span>'
-                      f'<h3>{name}</h3><small>{dims(q)}</small><span class="pc-price">{pr}<span class="arr">←</span></span></a>')
-        tabs += f'<button type="button" class="{"active" if i == 0 else ""}" data-band="{c}" aria-pressed="{str(i == 0).lower()}">{label}</button>'
-        bands += f'<div class="size-band" data-band-panel="{c}"{"" if i == 0 else " hidden"}>{cards}</div>'
-
-    cat_list = [('desk-pads', 'elt-desk-pad-light-mediumplus-gal5-min.png'), ('organizers', None), ('notepad', None), ('paper-stands', None)]
-    cats = ''
-    for s, im in cat_list:
-        c = CBYSLUG[s]
-        src = (UP + '2024/01/' + im) if im else (c.get('image') or {}).get('src', '')
-        cats += f'<a class="cat-card" href="category-{s}.html"><span class="ph"><img src="{src}" alt="{c["name"]}" loading="lazy"></span><b>{c["name"]}</b><small>{fa(c["count"])} محصول</small></a>'
-
-    best = by_slugs('deskpad-f-d-l', 'desk-organizer-medium-pack', 'mouspad-f-d-l', 'coasters-f-d-4', 'felt-cable-organizers', 'wrist-rest-right-hand-d', 'notepad-slim-black', 'analog-paper-daily')
-    newest = sorted(PRODUCTS, key=lambda x: -x['id'])[:4]
-
-    body = f'''{hero}
-{logos_strip()}
-<section class="sec"><div class="container">{sec_title('هدیه‌ای برای میز کار', 'ابزارهایی ساده و زیبا برای فکر کردن، نوشتن و تمرکز بهتر.')}<div class="feat3">{''.join(gifts)}</div></div></section>
-<section class="sec forest"><div class="container center"><span class="save-badge">{SALE_NAME}، تا ۳۰٪ تخفیف دسک پدها</span>
-{sec_title('دسک پد نمدی، در ۴ سایز', 'رنگ را انتخاب کن تا قیمت همه سایزها را ببینی.')}
-<div class="tabs2" role="group" aria-label="رنگ دسک پد">{tabs}</div>{bands}</div></section>
-<section class="sec sand"><div class="container">{sec_title('خرید بر اساس دسته‌بندی')}<div class="cat-row">{cats}</div></div></section>
-<section class="sec"><div class="container">{sec_title('پرفروش‌ترین‌ها', 'محبوب‌ترین محصولات لمومیز؛ ساده، بادوام و خوش‌ساخت.')}{grid(best)}
-<p class="center" style="margin-top:32px"><a class="btn-line" href="shop.html">مشاهده همه محصولات ←</a></p></div></section>
-<section class="sec" style="padding-top:0"><div class="container duo">
-  <a href="shop.html"><img src="{UP}2026/11/lumiz-torobpay-mobile-756x350-1.webp" alt="خرید اقساطی با ترب‌پی" loading="lazy"></a>
-  <a href="shop.html"><img src="{UP}2026/11/lumiz-snapppay-mobile-756x350-1.webp" alt="خرید اقساطی با اسنپ‌پی" loading="lazy"></a></div></section>
-<section class="hero2 short"><img src="{UP}2024/04/Grovemade-Refillable-Metal-Notepad-02-1200x901-1.jpg" alt="" loading="lazy"><div class="in"><span class="pill">جدید</span><h2>نوت پد فلزی لمومیز</h2><p>دفترچه‌ای شارژشونده و لوکس که مرکز توجه میز کارت می‌شود.</p><a class="btn-red" href="category-notepad.html">مشاهده نوت پدها ←</a></div></section>
-{quotes_block()}
-{story_band()}
-<section class="sec"><div class="container">{sec_title('تازه‌های لمومیز', 'آخرین محصولاتی که به خانواده لمومیز اضافه شده‌اند.')}{grid(newest)}</div></section>
-<section class="sec sand"><div class="container note"><div class="ph"><img src="{UP}2025/12/header-big-5-min.png" alt="" loading="lazy"></div>
-<div><span class="eyebrow">یادداشتی از لمومیز</span><h2>از ۱۳۹۹، وسواس روی جزئیات</h2>
-<p>داستان ما از اونجا شروع شد که دنبال یک دسک‌پد خوب برای میزهای کارمون بودیم و چیز به درد بخوری توی بازار پیدا نکردیم. پس تصمیم گرفتیم خودمون بسازیم.</p>
-<p>امروز هم همون کار رو می‌کنیم: محصولاتی که سال‌ها دوام بیارند و تا آخرین روز، به خوبی روز اول کار کنن.</p>
-<p class="sign">تیم لمومیز</p><a class="btn-line" href="about.html">داستان کامل ما ←</a></div></div></section>
-<section class="sec" style="padding:44px 0"><div class="container stats">
-  <div>{mini_icon('pin')}<b>ساخت مشهد</b><p>طراحی و تولید در کارگاه خودمان و با همکاری سازنده‌های محلی.</p></div>
-  <div>{mini_icon('shield')}<b>۱۸+ برند همکار</b><p>انتخاب شرکت‌ها و استارتاپ‌ها برای هدایای سازمانی.</p></div>
-  <div>{mini_icon('truck')}<b>ارسال به سراسر ایران</b><p>بسته‌بندی با حوصله و ارسال سریع و مطمئن.</p></div></div></section>
-<section class="sec sand"><div class="container">{sec_title('مجله لمومیز', 'نکاتی برای داشتن فضای کار بهتر')}<div class="jgrid">{''.join(post_card(p) for p in POSTS[:3])}</div>
-<p class="center" style="margin-top:32px"><a class="btn-line" href="blog.html">همه مقاله‌ها ←</a></p></div></section>'''
-    head = jsonld({'@context': 'https://schema.org', '@graph': [
-        {'@type': 'Organization', 'name': 'لمومیز', 'alternateName': 'Lemomiz', 'url': SITE + '/', 'logo': UP + '2023/01/lemomiz-logo.svg',
-         'sameAs': [u for _, _, u in SOCIAL], 'contactPoint': {'@type': 'ContactPoint', 'telephone': '+989373293393', 'contactType': 'customer service', 'areaServed': 'IR'}},
-        {'@type': 'WebSite', 'name': 'لمومیز', 'url': SITE + '/', 'inLanguage': 'fa-IR',
-         'potentialAction': {'@type': 'SearchAction', 'target': SITE + '/?s={search_term_string}&post_type=product', 'query-input': 'required name=search_term_string'}}]})
-    layout('index.html', 'اکسسوری میز کار و لوازم جانبی لمومیز', body, 'home', head=head)
 
 
 # ---------------------------------------------------------------- shop + categories
-CAT_INTRO = {
-    'desk-pads': 'دسک پد و ماوس پد نمدی لمومیز از نمد پشمی، فوم حجیم و آستر مخملی ساخته می‌شوند؛ در چند سایز و دو رنگ خاکستری روشن و تیره، برای میزی گرم، آرام و مرتب.',
-    'mousepads': 'ماوس پد نمدی لمومیز با سطح صاف و نرم، حرکت ماوس را روان و دست را راحت نگه می‌دارد؛ در دو سایز و دو رنگ.',
-    'coaster': 'زیرلیوانی نمدی لمومیز رطوبت را جذب می‌کند و از میز شما محافظت می‌کند؛ تکی یا در پک چهارتایی.',
-    'organizers': 'نظم‌دهنده‌های میز کار لمومیز برای کابل‌ها، خودکارها، موبایل و خرده‌ریزهای روزمره؛ ساده، مینیمال و ساخته‌شده برای ماندن.',
-    'notepad': 'نوت پد فلزی لمومیز، دفترچه‌ای شارژشونده با بدنه آلومینیومی و کاغذ نقطه‌چین باکیفیت برای چک‌لیست‌ها و یادداشت‌های روزانه.',
-    'paper-stands': 'استند و کاغذ یادداشت آنالوگ لمومیز؛ لیست کارهای روزانه را بنویس، اولویت‌ها را ببین و تیک زدن کارها را به یک لذت تبدیل کن.',
-    'desk-stands': 'استندها و پایه‌های رومیزی لمومیز، ارتفاع و نظم میز کار را بهتر می‌کنند و به آن هویت می‌دهند.',
-    'monitor-stand': 'پایه مانیتور چوبی لمومیز، سطح دید را بالا می‌برد، از گردن‌درد جلوگیری می‌کند و فضای زیر مانیتور را آزاد می‌کند.',
-    'ergonomics': 'تجهیزات ارگونومی لمومیز برای کار طولانی پشت میز، بدون خستگی مچ و دست.',
-    'special-pack': 'پک‌های ویژه لمومیز، ترکیبی آماده از دسک پد، ماوس پد، زیرلیوانی و زیرمچی برای چیدمان کامل میز کار، با قیمت بهتر.',
-    'bag': 'کیف‌های لمومیز برای همراه داشتن کاغذ یادداشت آنالوگ در سفر و محل کار.',
-}
 CAT_BANNER = {
     'desk-pads': '2024/01/elt-desk-pad-light-mediumplus-gal2-min.png', 'mousepads': '2024/01/elt-desk-pad-light-mediumplus-gal4-min.png',
     'coaster': '2024/01/elt-desk-pad-light-mediumplus-gal6-min.png', 'special-pack': '2024/01/elt-desk-pad-light-mediumplus-gal3-min.png',
@@ -1320,7 +1242,9 @@ def cat_chips(active=''):
         group = [x for x in CATS if x['id'] == root] + [x for x in CATS if x['parent'] == root]
     else:
         group = [CBYSLUG[s] for s in SHOP_CATS]
-    li = ''.join(f'<li><a class="{"active" if c["slug"] == active else ""}" href="category-{c["slug"]}.html"{" aria-current=page" if c["slug"] == active else ""}>{c["name"]}</a></li>' for c in group)
+    root_id = group[0]['id'] if act and (act['parent'] or any(c['parent'] == act['id'] for c in CATS)) else None
+    li = ''.join(f'<li><a class="{"active" if c["slug"] == active else ""}" href="category-{c["slug"]}.html"{" aria-current=page" if c["slug"] == active else ""}>'
+                 f'{("همه " + c["name"]) if c["id"] == root_id else c["name"]}</a></li>' for c in group)
     return f'<ul class="chips"><li><a href="shop.html"{" class=active" if not active else ""}>همه محصولات</a></li>{li}</ul>'
 
 
@@ -1342,7 +1266,7 @@ def page_shop():
                  f'{grid(items, 3 if len(items) % 3 == 0 else 4)}</section>')
     body = f'''<div class="banner"><img src="{UP}2024/12/Lemomiz-Shop.png" alt="فروشگاه لمومیز"></div>
 <div class="container">{crumbs([("خانه", "index.html"), ("فروشگاه", None)])}
-<header class="phead"><h1>فروشگاه لمومیز</h1><p>هر چیزی که روی میز کار نیاز دارید: دسک پد و ماوس پد نمدی، زیرلیوانی، نوت پد فلزی، استند یادداشت، پایه مانیتور و نظم‌دهنده‌های میز کار؛ ساخته‌شده از مواد طبیعی و بادوام.</p></header>
+<header class="phead"><h1>فروشگاه لمومیز</h1><p>هر آنچه یک میز کار ممتاز به آن نیاز دارد: دسک پد و ماوس پد نمدی، زیرلیوانی، نوت پد فلزی، استند یادداشت، پایه مانیتور و نظم‌دهنده‌ها؛ از متریال طبیعی و ماندگار، با دقتی بی‌وقفه.</p></header>
 {cat_chips()}{secs}</div>
 {quotes_block()}'''
     layout('shop.html', 'فروشگاه اکسسوری میز کار | لمومیز', body, 'shop', 'خرید دسک پد نمدی، ماوس پد، زیرلیوانی، نوت پد فلزی و نظم‌دهنده میز کار از لمومیز.')
@@ -1356,12 +1280,15 @@ def page_category(c):
         if par:
             trail.append((par['name'], f'category-{par["slug"]}.html'))
     trail.append((c['name'], None))
+    par = next((x for x in CATS if x['id'] == c['parent']), None) if c['parent'] else None
+    par_slug, par_name = (par['slug'], par['name']) if par else ('', '')
     ban = CAT_BANNER.get(c['slug'])
     intro = CAT_INTRO.get(c['slug'], f'محصولات {c["name"]} لمومیز؛ ساده، بادوام و ساخته‌شده برای میز کار شما.')
     extra = cat_extra(c['slug'])
     rel_posts = [p for p in POSTS if 'محصولات' in post_cats(p) or 'چیدمان' in post_cats(p)][:3]
     body = f'''{f'<div class="banner"><img src="{UP}{ban}" alt="{c["name"]} لمومیز"></div>' if ban else ''}
 <div class="container">{crumbs(trail)}
+{f'<a class="back-link" href="category-{par_slug}.html">{icon("arrow-r")} بازگشت به {par_name}</a>' if par_slug else ''}
 <header class="phead"><h1>{c["name"]}</h1><p>{intro}</p></header>
 {cat_chips(c["slug"])}{toolbar2(len(items))}
 {grid(items, 3, 'shop-products') if items else '<div class="empty-state">محصولی در این دسته پیدا نشد.</div>'}</div>
@@ -1377,7 +1304,7 @@ def page_category(c):
 def page_blog():
     chips = ''.join(f'<li><button type="button" class="{"active" if i == 0 else ""}" data-cat="{"all" if i == 0 else c}">{c}</button></li>' for i, c in enumerate(BLOG_CATS))
     body = f'''<div class="container">{crumbs([("خانه", "index.html"), ("مجله لمومیز", None)])}
-<header class="phead stack"><h1>مجله لمومیز</h1><p>نکاتی برای داشتن فضای کار بهتر؛ از چیدمان و انتخاب دسک پد تا رزومه، دورکاری و رشد فردی.</p></header>
+<header class="phead stack"><h1>مجله لمومیز</h1><p>یادداشت‌هایی درباره چیدمان، تمرکز و کیفیت کار؛ از انتخاب دسک پد تا رشد حرفه‌ای.</p></header>
 <ul class="chips" data-blog-filter>{chips}</ul>
 {post_card(POSTS[0], 'h2', feature=True)}
 <div class="jgrid">{''.join(post_card(p, 'h2') for p in POSTS[1:])}</div></div><div style="height:72px"></div>'''
@@ -1406,9 +1333,9 @@ def page_post(i, p):
 <div class="meta"><span>نویسنده: تیم لمومیز</span><time datetime="{p["date"][:10]}">{jdate(p["date"])}</time><span>{fa(read_time(p))} دقیقه مطالعه</span></div></header>
 {f'<div class="acover"><img src="{fm}" alt="{esc(title)}"></div>' if fm else ''}
 <div class="abody"><article class="entry">{html_}{share}
-<div class="author"><img src="assets/img/favicon.png" alt=""><div><b>تیم لمومیز</b><small>استودیو طراحی و ساخت اکسسوری میز کار در مشهد</small></div></div>{nav}</article>
+<div class="author"><img src="assets/img/favicon.png" alt=""><div><b>تیم لمومیز</b><small>استودیو طراحی محصول لمومیز</small></div></div>{nav}</article>
 {toc_html(toc, 'فهرست مطالب')}</div>
-<section class="sec sand"><div class="container">{sec_title('محصولات پیشنهادی', 'برای میزی گرم و مرتب')}{grid(prods)}</div></section>
+<section class="sec sand"><div class="container">{sec_title('برگزیده‌های لمومیز', 'برای میزی آرام، دقیق و درخور ایده‌های شما')}{grid(prods)}</div></section>
 <section class="sec"><div class="container">{sec_title('نوشته‌های مرتبط')}<div class="jgrid">{''.join(post_card(x) for x in related)}</div></div></section>'''
     ld = jsonld({'@context': 'https://schema.org', '@type': 'BlogPosting', 'headline': title, 'image': fm, 'datePublished': p['date'],
                  'dateModified': p.get('modified', p['date']), 'author': {'@type': 'Organization', 'name': 'لمومیز'},
@@ -1429,18 +1356,18 @@ def page_about():
             UP + '2024/01/elt-desk-pad-light-mediumplus-gal7-min.png', UP + '2024/01/elt-desk-pad-light-mediumplus-gal2-min.png']
     rows = ''.join(f'<div class="alt"><div class="ph"><img src="{imgs[k % len(imgs)]}" alt="" loading="lazy"></div><div><h2>{t}</h2>{b}</div></div>' for k, (t, b) in enumerate(secs))
     pcards = ''.join(f'<div class="pcard"><div class="t"><h3>{t}</h3><p>{d}</p></div></div>' for t, d in [
-        ('کیفیت در سادگی', 'چیزهای کمتر، ولی بهتر می‌سازیم؛ محصولاتی که استفاده از آن‌ها لذت‌بخش است.'),
-        ('ساخته‌شده برای ماندن', 'متریال و ساختی را انتخاب می‌کنیم که سال‌ها دوام بیاورد، نه فقط تا روز اول.'),
-        ('حمایت از سازنده‌های محلی', 'چوب، نمد و فلز محصولات ما را سازنده‌هایی در مشهد، ورامین و تهران می‌سازند.')])
-    body = f'''<section class="hero2"><img src="{UP}2025/12/header-big-5-min.png" alt=""><div class="in"><span class="pill">داستان ما</span><h1>لمومیز، یک استودیو طراحی و ساخت محصول در مشهد</h1><p>زیبایی و پرستیژ محیط کار، به همراه افزایش عملکرد و کارایی</p></div></section>
+        ('کیفیت در سادگی', 'کمتر می‌سازیم، اما بهتر؛ محصولاتی که استفاده از آن‌ها هر روز لذتی تازه است.'),
+        ('ساخته‌شده برای ماندن', 'متریالی را برمی‌گزینیم که سال‌ها بماند و تا آخرین روز، همان حس روز نخست را داشته باشد.'),
+        ('ساخت ایران، با استاندارد جهانی', 'چوب، نمد و فلز محصولات ما را استادکارانی ایرانی، با دقتی بی‌وقفه می‌سازند.')])
+    body = f'''<section class="hero2"><img src="{UP}2025/12/header-big-5-min.png" alt=""><div class="in"><span class="pill">داستان ما</span><h1>لمومیز، استودیو طراحی محصول</h1><p>زیبایی و پرستیژ میز کار، در خدمت ارتقای عملکرد</p></div></section>
 <div class="container">{crumbs([("خانه", "index.html"), ("درباره ما", None)])}</div>
 <section class="sec" style="padding-top:24px"><div class="container"><div class="bigquote">«این لحظه، یک‌بار اتفاق می‌افتد و ما موظفیم در آن بهترین باشیم.»<small style="display:block;font-size:15px;color:var(--muted);margin-top:10px">ایچی‌گو ایچی‌اِه، قدردانی از تکرارناپذیری لحظه حال</small></div></div></section>
 <section class="sec" style="padding-top:0"><div class="container alt-rows">{rows}</div></section>
 <section class="sec sand"><div class="container">{sec_title('اصول لمومیز')}<div class="principles">{pcards}</div></div></section>
 {logos_strip()}
 {story_band()}
-<section class="sec"><div class="container center"><h2 style="font-size:30px;font-weight:500">زمین را بهتر از آنچه پیدا کردید، رها کنید.</h2><p style="color:var(--ink-2)">اگر چیزی نظرت را جلب کرد، خوشحال می‌شیم میز کارت را با هم بسازیم.</p><a class="btn-red" href="shop.html">مشاهده محصولات ←</a></div></section>'''
-    layout('about.html', 'درباره لمومیز: استودیو طراحی و ساخت اکسسوری میز کار', body, 'about', 'لمومیز از ۱۳۹۹ در مشهد دسک پد نمدی و اکسسوری میز کار را با وسواس روی جزئیات طراحی و تولید می‌کند.')
+<section class="sec"><div class="container center"><h2 style="font-size:30px;font-weight:500">زمین را بهتر از آنچه یافته‌اید، به جا بگذارید.</h2><p style="color:var(--ink-2)">اگر چیزی نظرتان را جلب کرد، افتخار می‌دهیم میز کارتان را با هم بسازیم.</p><a class="btn-red" href="shop.html">مشاهده محصولات ←</a></div></section>'''
+    layout('about.html', 'درباره لمومیز: استودیو طراحی و ساخت اکسسوری میز کار', body, 'about', 'لمومیز، استودیو طراحی محصول: از ۱۳۹۹ اکسسوری میز کار را با وسواس بر جزئیات طراحی می‌کند؛ طراحی و ساخت ایران.')
 
 
 FAQ = [
@@ -1462,7 +1389,7 @@ def faq_block(items=FAQ, title='سوالات متداول'):
 def page_contact():
     faq, ld = faq_block()
     body = f'''<div class="container">{crumbs([("خانه", "index.html"), ("تماس با ما", None)])}
-<header class="phead stack"><h1>تماس با لمومیز</h1><p>ما به تمام محصولاتی که می‌سازیم افتخار می‌کنیم. برای پیگیری سفارش، مشاوره خرید یا همکاری، از راه‌های زیر با ما در ارتباط باشید.</p></header>
+<header class="phead stack"><h1>تماس با لمومیز</h1><p>هر پرسش شما برای ما اهمیت دارد. برای پیگیری سفارش، مشاوره خرید یا همکاری، از راه‌های زیر با ما در ارتباط باشید.</p></header>
 <div class="info3">
   <div class="icard"><h2>{icon('mail')} پشتیبانی</h2><p>پیگیری سفارشات:<br><a href="mailto:support@lemomiz.com"><b>support@lemomiz.com</b></a></p><p>مدیریت و همکاری:<br><a href="mailto:info@lemomiz.com"><b>info@lemomiz.com</b></a></p><p><a href="tel:+989373293393"><b>۰۹۳۷۳۲۹۳۳۹۳</b></a></p></div>
   <div class="icard"><h2>{icon('clock')} ساعت کاری و آدرس</h2><p>ساعت کاری ما از ۱۰ صبح تا ۵ عصر است. در حال حاضر امکان مراجعه حضوری نداریم؛ از ایمیل یا ادمین تلگرام <a href="https://t.me/lemomizadmin" target="_blank" rel="noopener">lemomizadmin@</a> استفاده کنید.</p><p>ایران، مشهد، بلوار مجد، مجتمع مجد ۲-S1 (ضامن آهو)، طبقه ۱ واحد ۱۱۴</p></div>
@@ -1484,7 +1411,7 @@ def page_bulk():
     picks = by_slugs('desk-organizer-special-pack', 'desk-organizer-medium-pack', 'desk-organizer-small-pack', 'notepad-slim-black', 'deskpad-f-d-l', 'coasters-f-d-4')
     faq, ld = faq_block(FAQ[2:4] + [('امکان چاپ لوگو روی محصولات هست؟', 'برای سفارش‌های سازمانی، امکان شخصی‌سازی بسته‌بندی و حک یا چاپ لوگو روی برخی محصولات وجود دارد. (نمونه)')], 'سوالات خرید سازمانی')
     body = f'''<section class="hero2 short"><img src="{UP}2024/01/elt-desk-pad-light-mediumplus-gal7-min.png" alt=""><div class="in"><span class="pill">بالای ۵۰ عدد</span>
-<h1>هدایای سازمانی و خرید عمده لمومیز</h1><p>هدیه‌ای کاربردی و ماندگار برای همکاران، مشتریان و تیم شما؛ با قیمت ویژه و امکان شخصی‌سازی.</p>
+<h1>هدایای سازمانی و خرید عمده لمومیز</h1><p>هدیه‌ای ماندگار و درخور برای همکاران، مشتریان و تیم شما؛ با قیمت ویژه و امکان شخصی‌سازی.</p>
 <a class="btn-red" href="#bulk-form">ثبت درخواست ←</a></div></section>
 <div class="container">{crumbs([("خانه", "index.html"), ("هدایای سازمانی", None)])}</div>
 {logos_strip()}
@@ -1528,7 +1455,7 @@ def simple_head(title, sub=''):
 def page_cart():
     recs = by_slugs('coasters-f-d-4', 'felt-cable-organizers', 'mouspad-f-d-l', 'analog-paper-daily')
     body = f'''<div class="container">{simple_head('سبد خرید')}{steps(0)}<div id="cart-page"></div></div>
-<section class="sec">{f'<div class="container">{sec_title("شاید این‌ها را هم دوست داشته باشید")}{grid(recs)}</div>'}</section>'''
+<section class="sec">{f'<div class="container">{sec_title("تکمیل‌کننده‌های سفارش شما")}{grid(recs)}</div>'}</section>'''
     layout('cart.html', 'سبد خرید | لمومیز', body)
 
 
@@ -1590,7 +1517,7 @@ def page_tracking():
 
 
 def page_wishlist():
-    body = f'<div class="container">{simple_head("لیست علاقه‌مندی‌ها", "محصولاتی که با ♡ ذخیره کرده‌اید")}<div id="wishlist-page"></div></div><div style="height:72px"></div>'
+    body = f'<div class="container">{simple_head("لیست علاقه‌مندی‌ها", "ابزارهایی که برای میز خود برگزیده‌اید")}<div id="wishlist-page"></div></div><div style="height:72px"></div>'
     layout('wishlist.html', 'لیست علاقه‌مندی‌ها | لمومیز', body)
 
 
@@ -1690,7 +1617,7 @@ def page_yalda():
 <section class="sec"><div class="container">{sec_title('پک‌های هدیه یلدا', 'آماده، کامل و با قیمت بهتر از خرید تکی')}<div class="feat3">{''.join(packs)}</div></div></section>
 <section class="y-fal" id="fal"><div class="y-stars" aria-hidden="true"></div><div class="container"><div class="y-fal-in">
 <span class="y-eyebrow">سنت شب یلدا</span><h2>فال حافظ یلدایی</h2><p>نیت کن و دکمه را بزن؛ حافظ برایت یک بیت و ما یک پیشنهاد گرم داریم.</p>
-<div class="y-fal-card" data-fal-card hidden aria-live="polite"><blockquote><span data-fal-a></span><span data-fal-b></span></blockquote><p data-fal-t></p><a class="y-btn small" data-fal-u href="#">پیشنهاد ما: <span data-fal-n></span> ←</a></div>
+<div class="y-fal-card" data-fal-card hidden aria-live="polite"><blockquote><span data-fal-a></span><span data-fal-b></span><cite class="y-cite">حافظ</cite></blockquote><p data-fal-t></p><a class="y-btn small" data-fal-u href="#">پیشنهاد ما: <span data-fal-n></span> ←</a></div>
 <button type="button" class="y-btn" data-fal='{esc(fal_data)}'>نیت کن و فال بگیر</button></div></div></section>
 <section class="sec"><div class="container note"><div class="ph"><img src="{UP}2024/01/elt-desk-pad-light-mediumplus-gal6-min.png" alt="بسته‌بندی هدیه لمومیز" loading="lazy"></div>
 <div><span class="eyebrow">بسته‌بندی یلدایی</span><h2>هدیه‌ات را ما می‌پیچیم</h2><p>هر سفارش جشنواره در جعبه کرافت با روبان قرمز، شاخه خشک و کارت پیام دست‌نویس بسته‌بندی می‌شود؛ آماده برای گذاشتن کنار انار و هندوانه. (نمونه)</p>
@@ -1709,6 +1636,239 @@ def page_yalda():
 def by_post(*slugs):
     bs = {p['slug']: p for p in POSTS}
     return [bs[s] for s in slugs if s in bs]
+
+
+# ====================================================================== home page and shared blocks (ugmonk layout)
+
+CAT_INTRO = {
+    'desk-pads': 'دسک پد و ماوس پد نمدی لمومیز از نمد پشمی، فوم حجیم و آستر مخملی ساخته می‌شوند؛ سطحی آرام و دقیق که میز کار را به فضایی درخور ایده‌های بزرگ بدل می‌کند.',
+    'mousepads': 'ماوس پد نمدی لمومیز با سطحی صاف و یکدست، حرکتی روان و بی‌صدا به ماوس می‌دهد؛ جزئیاتی کوچک که تفاوتی بزرگ در ساعت‌های طولانی کار می‌سازد.',
+    'coaster': 'زیرلیوانی نمدی لمومیز، همراهی بی‌ادعا و ظریف برای فنجان شما؛ رطوبت را جذب می‌کند و از سطح میز محافظت می‌کند.',
+    'organizers': 'نظم‌دهنده‌های لمومیز برای کابل، قلم، موبایل و خرده‌ریزهای روزمره؛ مینیمال، دقیق و ساخته‌شده برای میزی که نظمش امضای صاحبش است.',
+    'notepad': 'نوت پد فلزی لمومیز، دفترچه‌ای سنگین و شارژشونده با بدنه آلومینیومی و کاغذ نقطه‌چین ممتاز؛ برای ثبت ایده‌هایی که ارزش ماندن دارند.',
+    'paper-stands': 'استند و کاغذ یادداشت آنالوگ لمومیز؛ اولویت‌های روز را بنویسید، تمرکز را حفظ کنید و تیک زدن کارها را به آیینی روزانه بدل کنید.',
+    'desk-stands': 'استندها و پایه‌های رومیزی لمومیز، ارتفاع، نظم و هویت میز کار را هم‌زمان ارتقا می‌دهند.',
+    'monitor-stand': 'پایه مانیتور چوبی لمومیز، نمایشگر را در ارتفاع درست قرار می‌دهد و به میز کار شکوهی آرام می‌بخشد.',
+    'ergonomics': 'تجهیزات ارگونومی لمومیز برای ساعت‌های طولانی کار؛ آسودگی دست و مچ، بدون چشم‌پوشی از زیبایی.',
+    'special-pack': 'پک‌های ویژه لمومیز، مجموعه‌ای هماهنگ از دسک پد، ماوس پد، زیرلیوانی و زیرمچی؛ برای تجهیز کامل میز کار در یک انتخاب.',
+    'bag': 'کیف‌های لمومیز برای همراه داشتن کاغذ یادداشت آنالوگ؛ تا تمرکز شما در سفر و محل کار همراهتان باشد.',
+}
+
+ALL_CATS = ['desk-pads', 'mousepads', 'coaster', 'organizers', 'special-pack', 'notepad', 'paper-stands', 'desk-stands', 'monitor-stand', 'ergonomics', 'bag']
+
+# multi-buy tiers: quantity, tab label, discount for the lead product, discount for the rest (ugmonk: 15 / 36 / 48-47 / 53-51)
+TIERS = [(2, '۱۵٪ تخفیف', 0.15, 0.15), (4, 'تا ۳۶٪ تخفیف', 0.36, 0.36), (6, 'تا ۴۸٪ تخفیف', 0.48, 0.47), (10, 'تا ۵۳٪ تخفیف', 0.53, 0.51)]
+TIER_PRODUCTS = ['deskpad-f-d-s', 'deskpad-f-d-sm', 'deskpad-f-d-l', 'mouspad-f-d-l', 'coaster-f-d-1']
+TIER_TITLES = {'deskpad-f-d-s': 'دسک پد کوچک', 'deskpad-f-d-sm': 'دسک پد متوسط ویژه', 'deskpad-f-d-l': 'دسک پد بزرگ',
+               'mouspad-f-d-l': 'ماوس پد بزرگ', 'coaster-f-d-1': 'زیرلیوانی نمدی'}
+
+
+def thousand(n):
+    return int(round(n / 1000.0)) * 1000
+
+
+def money_plain(n):
+    return fa(f'{int(n):,}'.replace(',', '.'))
+
+
+def tier_card(p, lead):
+    reg = pinfo(p)[1]
+    data = {}
+    for qty, _, d_lead, d_rest in TIERS:
+        d = d_lead if lead else d_rest
+        now = thousand(reg * qty * (1 - d))
+        data[qty] = {'sub': f'{fa(qty)} عدد · هر عدد {money_plain(thousand(now / qty))} تومان', 'now': money(now), 'reg': money_plain(reg * qty),
+                     'pct': f'{fa(round(d * 100))}٪ تخفیف'}
+    first = data[TIERS[-1][0]]
+    url = f'product-{p["slug"]}.html'
+    title = TIER_TITLES.get(p['slug'], p['name'])
+    return (f'<a class="tier-card" href="{url}" data-tiers=\'{esc(json.dumps(data, ensure_ascii=False))}\'>'
+            f'<span class="ph"><img {img_attrs(p["images"][0], "(max-width:600px) 60vw, 16vw")} alt="{esc(p["name"])}" loading="lazy"><span class="save-badge" data-t-pct>{first["pct"]}</span></span>'
+            f'<b>{esc(title)}</b><small data-t-sub>{first["sub"]}</small>'
+            f'<span class="tier-pill"><del data-t-reg>{first["reg"]}</del><span data-t-now>{first["now"]}</span><span class="arr" aria-hidden="true">←</span></span></a>')
+
+
+def tier_block():
+    bundle = by_slugs('desk-organizer-special-pack')[0]
+    breg = pinfo(bundle)[1]
+    bnow = thousand(breg * 0.61)
+    fixed = (f'<a class="tier-card" href="product-{bundle["slug"]}.html"><span class="ph"><img {img_attrs(bundle["images"][0], "(max-width:600px) 60vw, 16vw")} alt="{esc(bundle["name"])}" loading="lazy">'
+             f'<span class="save-badge">۳۹٪ تخفیف</span></span><b>پک ویژه</b><small>همه‌چیز برای یک میز کامل</small>'
+             f'<span class="tier-pill"><del>{money_plain(breg)}</del><span>{money(bnow)}</span><span class="arr" aria-hidden="true">←</span></span></a>')
+    cards = fixed + ''.join(tier_card(p, i == 0) for i, p in enumerate(by_slugs(*TIER_PRODUCTS)))
+    tabs = ''.join(f'<button type="button" class="{"active" if i == len(TIERS) - 1 else ""}" data-tier="{q}" aria-pressed="{str(i == len(TIERS) - 1).lower()}">{fa(q)} عدد<small>{lbl}</small></button>'
+                   for i, (q, lbl, _, _) in enumerate(TIERS))
+    return f'''<section class="sec forest tiers"><div class="container center">
+<span class="save-badge">{SALE_NAME} · تا ۵۳٪ تخفیف خرید چندتایی</span>
+<h2 class="tiers-h">یکدست، برای تمام تیم</h2><p class="tiers-sub">هرچه تعداد بیشتر، صرفه بیشتر. تعداد را انتخاب کنید تا قیمت‌های این هفته را ببینید.</p>
+<div class="tier-tabs" role="group" aria-label="تعداد سفارش">{tabs}</div>
+<div class="tier-row">{cards}</div><p class="tiers-note">قیمت‌های خرید چندتایی نمونه هستند و پس از تعیین سیاست فروش اصلاح می‌شوند.</p></div></section>'''
+
+
+def cat_grid_all():
+    out = ''
+    for s in HOME_CATS:
+        c = CBYSLUG.get(s)
+        if not c:
+            continue
+        im = c.get('image') or {}
+        attrs = img_attrs(im, '(max-width:600px) 30vw, 12vw') if im.get('src') else f'src="{UP}2023/01/empty-1.png"'
+        out += f'<a class="cat7" href="category-{s}.html"><span class="ph"><img {attrs} alt="{c["name"]}" loading="lazy"></span><b>{c["name"]}</b><small>{fa(c["count"])} محصول</small></a>'
+    return f'<div class="cat-row7">{out}</div>'
+
+
+def card_row(p, badge=''):
+    """ugmonk product card: image, title, subtitle, price row with saving badge."""
+    price, reg, rng = pinfo(p)
+    url = f'product-{p["slug"]}.html'
+    imgs = p['images']
+    main = img_attrs(imgs[0], '(max-width:600px) 70vw, 22vw') if imgs else f'src="{UP}2023/01/empty-1.png"'
+    alt = f'<img class="alt" {img_attrs(imgs[1], "(max-width:600px) 70vw, 22vw")} alt="" loading="lazy">' if len(imgs) > 1 else ''
+    flag = f'<span class="nb {badge}">{"جدید" if badge == "new" else "پرفروش"}</span>' if badge else ''
+    if not p['is_in_stock']:
+        flag = '<span class="nb out">ناموجود</span>'
+    if rng and rng['min_amount'] != rng['max_amount']:
+        pp = f'<span class="now regular">از {money(rng["min_amount"])}</span>'
+    elif reg > price:
+        pp = (f'{old_price(reg)}<span class="now">{money(price)}</span>'
+              f'<span class="save-badge">{money_plain(reg - price)} تخفیف</span><span class="pct">({fa(discount(p))}٪)</span>')
+    else:
+        pp = f'<span class="now regular">{money(price)}</span>'
+    return (f'<article class="rc"><a class="ph" href="{url}" tabindex="-1" aria-hidden="true"><img {main} alt="{esc(p["name"])}" loading="lazy">{alt}{flag}</a>'
+            f'<h3><a href="{url}">{esc(p["name"])}</a></h3><p class="s">{card_sub(p)}</p><div class="pp">{pp}</div></article>')
+
+
+def slider(items_html, sid, label=''):
+    """ugmonk-style horizontal slider: starts at the content edge, bleeds off the page, progress line below."""
+    lis = ''.join(f'<li>{h}</li>' for h in items_html)
+    return (f'<div class="slider" data-slider aria-label="{label}"><ul class="sl-track" id="{sid}">{lis}</ul>'
+            f'<button class="sl-btn prev" type="button" data-dir="-1" aria-label="قبلی" disabled>{icon("arrow-l")}</button>'
+            f'<button class="sl-btn next" type="button" data-dir="1" aria-label="بعدی">{icon("arrow-r")}</button>'
+            f'<div class="container"><div class="sl-bar" aria-hidden="true"><span></span></div></div></div>')
+
+
+def quotes_block(title='محبوب حرفه‌ای‌ها'):
+    cards = [f'<figure class="quote"><div class="ph"><img src="{UP}elementor/thumbs/{im}" alt="" loading="lazy"></div><blockquote>«{t}»</blockquote><cite>{n}<small>{r}</small></cite></figure>'
+             for im, t, n, r in SAMPLE_QUOTES]
+    return (f'<section class="sec"><div class="container"><div class="stars-head">{stars_svg(5)}</div><div class="sec-title sm"><h2>{title}</h2><p>آنچه مشتریان درباره لمومیز می‌گویند (نمونه)</p></div></div>'
+            f'{slider(cards, "sl-quotes", "نظرات مشتریان")}</section>')
+
+
+def story_band(h='h2'):
+    return (f'<section class="story"><img src="{UP}2024/01/elt-desk-pad-light-mediumplus-gal1-min.png" alt="" loading="lazy"><div class="in">'
+            f'<{h}>استودیو طراحی محصول لمومیز</{h}><p>هر قطعه حاصل ساعت‌ها طراحی، نمونه‌سازی و بازنگری است؛ تا ابزاری بسازیم که سطح کار شما را بالاتر ببرد.</p></div></section>')
+
+
+def logos_strip():
+    imgs = ''.join(f'<img src="{UP}2025/10/{b}.png" alt="{b}" height="44">' for b in BRANDS)
+    return f'<section class="logos" aria-label="برندهای همکار"><div class="container"><span>انتخاب برندهای پیشرو:</span><div class="row">{imgs}</div></div></section>'
+
+
+def page_home():
+    hero = f'''<section class="hero2"><img src="{UP}2024/01/elt-desk-pad-light-mediumplus-gal3-min.png" alt="میز کار با دسک پد نمدی لمومیز">
+<div class="in"><span class="pill">{SALE_NAME}، فقط {SALE_ENDS}</span>
+<h1>اکسسوری لوکس میز کار</h1><p>برای کسانی که کارشان را جدی می‌گیرند.</p>
+<a class="btn-red" href="yalda.html">خرید از جشنواره ←</a></div></section>'''
+
+    gifts = []
+    for slug, ribbon, name, desc in [('desk-organizer-small-pack', '', 'پک آغاز', 'نخستین قدم برای میزی منظم و آرام'),
+                                     ('desk-organizer-medium-pack', 'انتخاب حرفه‌ای‌ها', 'پک حرفه‌ای', 'دسک پد، ماوس پد و زیرلیوانی در هماهنگی کامل'),
+                                     ('desk-organizer-special-pack', '', 'پک ویژه', 'کامل‌ترین مجموعه، برای میزی که امضای شماست')]:
+        p = by_slugs(slug)[0]
+        price, reg, rng = pinfo(p)
+        if rng and rng['min_amount'] != rng['max_amount']:
+            pr = f'<b class="regular">از {money(rng["min_amount"])}</b>'
+        elif reg > price:
+            pr = f'{old_price(reg)}<b>{money(price)}</b>'
+        else:
+            pr = f'<b class="regular">{money(price)}</b>'
+        rib = f'<span class="ribbon">{ribbon}</span>' if ribbon else (f'<span class="pc-badge save-badge">{fa(discount(p))}٪ تخفیف</span>' if discount(p) else '')
+        gifts.append(f'<div class="feat"><a class="ph" href="product-{slug}.html">{rib}<img {img_attrs(p["images"][0], "(max-width:900px) 90vw, 33vw")} alt="{esc(p["name"])}" loading="lazy"></a>'
+                     f'<h3><a href="product-{slug}.html">{name}</a></h3><p>{desc}</p><a class="pc-price" href="product-{slug}.html">{pr}<span class="arr">←</span></a></div>')
+
+    picks = ['desk-organizer-special-pack', 'deskpad-f-d-l', 'desk-organizer-medium-pack', 'mouspad-f-d-l', 'notepad-slim-black', 'deskpad-f-d-xl',
+             'coasters-f-d-4', 'felt-cable-organizers', 'wrist-rest-right-hand-d', 'analog-paper-daily', 'deskpad-f-d-sm', 'notepad-slim-gold',
+             'analog-travel-case', 'deskpad-f-d-s', 'monitor-stand', 'notepad-refills-pack-slim', 'coasters-f-l-4', 'deskpad-f-l-29-65']
+    best = [p for p in by_slugs(*picks) if p['is_in_stock']][:16]  # ugmonk shows 16 best sellers
+    newest = sorted([p for p in PRODUCTS if p['type'] != 'grouped'], key=lambda x: -x['id'])[:10]
+    newest = sorted(newest, key=lambda x: not x['is_in_stock'])  # in-stock new arrivals first
+
+    body = f'''{hero}
+{logos_strip()}
+<section class="sec"><div class="container">{sec_title('هدیه‌ای درخور میز کار', 'سه پک کامل، طراحی‌شده برای آغاز سطحی تازه از کار.')}<div class="feat3">{''.join(gifts)}</div></div></section>
+{tier_block()}
+<section class="sec sand"><div class="container">{sec_title('خرید بر اساس دسته‌بندی')}{cat_grid_all()}</div></section>
+<section class="sec"><div class="container">{sec_title('پرفروش‌ترین‌ها', 'محبوب‌ترین ابزارهای لمومیز؛ با دقت طراحی‌شده، با زیبایی ساخته‌شده.')}
+<div class="rc-grid">{''.join(card_row(p, 'best' if i < 6 else '') for i, p in enumerate(best))}</div>
+<p class="center sec-cta"><a class="btn wide" href="shop.html">مشاهده همه محصولات ←</a></p></div></section>
+<section class="hero2 short"><img src="{UP}2024/04/Grovemade-Refillable-Metal-Notepad-02-1200x901-1.jpg" alt="" loading="lazy"><div class="in"><h2>نوت پد فلزی لمومیز</h2><p>سنگین، دقیق و ماندگار؛ برای ایده‌هایی که ارزش ماندن دارند.</p><a class="btn" href="category-notepad.html">مشاهده نوت پدها ←</a></div></section>
+{quotes_block()}
+{story_band()}
+<section class="sec"><div class="container">{sec_title('تازه‌های لمومیز', 'جدیدترین ساخته‌های استودیو')}</div>
+{slider([card_row(p, 'new') for p in newest], 'sl-new', 'تازه‌های لمومیز')}
+<div class="container"><p class="center sec-cta"><a class="btn wide" href="shop.html">مشاهده همه تازه‌ها ←</a></p></div></section>
+<section class="sec sand"><div class="container note"><div class="ph"><img src="{UP}2025/12/header-big-5-min.png" alt="" loading="lazy"></div>
+<div><span class="eyebrow-plain">یادداشتی از استودیو لمومیز</span><h2>از ۱۳۹۹، وسواس بر جزئیات</h2>
+<p>لمومیز از یک جست‌وجوی ساده آغاز شد: دسک‌پدی هم‌سطح ایده‌هایی که روی آن شکل می‌گیرند. وقتی چنین چیزی را نیافتیم، تصمیم گرفتیم خودمان طراحی‌اش کنیم.</p>
+<p>امروز همان دقت را در هر محصول تکرار می‌کنیم؛ از انتخاب نمد و فلز تا آخرین دوخت. باور داریم ابزار درست، کیفیت کار و آرامش ذهن را دگرگون می‌کند.</p>
+<p class="sign">تیم طراحی لمومیز<small>استودیو طراحی محصول</small></p><a class="btn-sage" href="about.html">داستان کامل ما ←</a></div></div></section>
+<section class="sec stats-sec"><div class="container stats">
+  <div>{mini_icon('pin')}<b>طراحی و ساخت ایران</b><p>هر قطعه را استادکارانی ایرانی، با استانداردی جهانی می‌سازند.</p></div>
+  <div>{mini_icon('shield')}<b>انتخاب ۱۸ برند پیشرو</b><p>برای هدایای سازمانی و تجهیز تیم‌هایی که کیفیت برایشان مهم است.</p></div>
+  <div>{mini_icon('truck')}<b>تحویل در سراسر ایران</b><p>بسته‌بندی ممتاز و ارسالی مطمئن تا میز کار شما.</p></div></div></section>'''
+    head = jsonld({'@context': 'https://schema.org', '@graph': [
+        {'@type': 'Organization', 'name': 'لمومیز', 'alternateName': 'Lemomiz', 'url': SITE + '/', 'logo': UP + '2023/01/lemomiz-logo.svg',
+         'sameAs': [u for _, _, u in SOCIAL], 'contactPoint': {'@type': 'ContactPoint', 'telephone': '+989373293393', 'contactType': 'customer service', 'areaServed': 'IR'}},
+        {'@type': 'WebSite', 'name': 'لمومیز', 'url': SITE + '/', 'inLanguage': 'fa-IR',
+         'potentialAction': {'@type': 'SearchAction', 'target': SITE + '/?s={search_term_string}&post_type=product', 'query-input': 'required name=search_term_string'}}]})
+    layout('index.html', 'اکسسوری لوکس میز کار | لمومیز', body, 'home', 'لمومیز، استودیو طراحی محصول: دسک پد و ماوس پد نمدی، نوت پد فلزی و نظم‌دهنده‌های میز کار؛ طراحی و ساخت ایران.', head=head)
+
+
+FOOTER_HELP = [('پیگیری سفارش', 'order-tracking.html'), ('ارسال و مرجوعی', 'terms.html'), ('سوالات متداول', 'contact.html#faq'),
+               ('حساب کاربری', 'my-account.html'), ('شرایط و قوانین', 'terms.html'), ('حریم خصوصی', 'privacy.html')]
+FOOTER_ABOUT = [('داستان لمومیز', 'about.html'), ('مجله لمومیز', 'blog.html'), ('هدایای سازمانی', 'bulk-purchase.html'), ('فهرست صفحات', 'pages.html')]
+
+
+def footer():
+    def col(title, links):
+        return f'<nav class="ft-col" aria-label="{title}"><h3>{title}</h3><ul>' + ''.join(f'<li><a href="{h}">{t}</a></li>' for t, h in links) + '</ul></nav>'
+
+    def badge(item):
+        href, img, alt = item
+        im = f'<img src="{img}" alt="{alt}" referrerpolicy="origin" loading="lazy">'
+        return f'<a href="{href}" target="_blank" rel="noopener" referrerpolicy="origin" title="{alt}">{im}</a>' if href else f'<span title="{alt}">{im}</span>'
+
+    trust = ''.join(badge(t) for t in TRUST[:2])
+    pay = ''.join(badge(t) for t in TRUST[2:])
+    return f'''
+<footer class="ft">
+  <div class="ft-news"><div class="container">
+    <h2>خبرنامه لمومیز</h2>
+    <p>دسترسی زودهنگام به محصولات تازه و یادداشت ماهانه «پنج چیزی که این ماه دوستشان داشتیم»</p>
+    <p>با ثبت ایمیل یا شماره موبایل، به جمع مشترکان بپیوندید:</p>
+    <form data-demo-form="عضویت در خبرنامه ثبت شد (نمونه)"><label class="sr-only" for="ft-m">ایمیل یا شماره موبایل</label><input id="ft-m" required placeholder="ایمیل یا شماره موبایل"><button>عضویت ←</button></form>
+  </div></div>
+  <div class="container ft-main">
+    {col('فروشگاه', FOOTER_SHOP)}
+    {col('خدمات مشتریان', FOOTER_HELP)}
+    {col('لمومیز', FOOTER_ABOUT)}
+    <div class="ft-col"><h3>ارتباط با ما</h3>
+      <ul class="ft-contact">
+        <li><a href="mailto:support@lemomiz.com">support@lemomiz.com</a></li>
+        <li><a href="tel:+989373293393">۰۹۳۷۳۲۹۳۳۹۳</a></li>
+        <li>شنبه تا پنجشنبه، ۱۰ تا ۱۷</li>
+        <li>بلوار مجد، مجتمع مجد ۲، مشهد، ایران</li>
+      </ul>{social_links()}</div>
+  </div>
+  <div class="container ft-trust">
+    <div><h3>نمادهای اعتماد</h3><div class="ft-badges">{trust}</div></div>
+    <div><h3>پرداخت امن و اقساطی</h3><div class="ft-badges">{pay}</div></div>
+  </div>
+  <div class="ft-bottom"><div class="container">
+    <span>© ۱۴۰۵ لمومیز، استودیو طراحی محصول</span>
+    <ul><li><a href="terms.html">شرایط و قوانین</a></li><li><a href="privacy.html">حریم خصوصی</a></li></ul>
+  </div></div>
+</footer>'''
 
 
 def main():
