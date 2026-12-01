@@ -28,7 +28,7 @@ $loans_u = Lemomiz_FD_Admin_App::view_url('loans');
 $m_cat = (array) $py['m_cat'][(int) $jm];
 $month_l = Lemomiz_FD_Jalali::$months[(int) $jm] . ' ' . $fa($jy);
 $acc_l = function ($id) use ($acc_all) {
-	return $id && isset($acc_all[(int) $id]) ? esc_html($acc_all[(int) $id]) : '<span class="lmz-muted">-</span>';
+	return Lemomiz_FD_Finspace::account_html($id);
 };
 $kinds = [
 	'expense' => ['هزینه', 'lmz-chip-danger', 'receipt'],
@@ -356,9 +356,9 @@ $q_of = function ($parts) {
  	$k[0]
  ); ?></span></td>
 							<td><b><?php echo esc_html($r['title'] ? $r['title'] : 'انتقال پول'); ?></b></td>
-							<td><?php echo esc_html('به ' . $to); ?></td>
+							<td><?php echo 'به ' . Lemomiz_FD_Finspace::account_html($r['to_account_id']); ?></td>
 							<td><b><?php echo esc_html($money($r['amount'])); ?></b></td>
-							<td><?php echo esc_html($from); ?></td>
+							<td><?php echo Lemomiz_FD_Finspace::account_html($r['account_id']); ?></td>
 							<td><span class="lmz-status is-done is-static"><?php echo $i('check', 14); ?><span>انجام شد</span></span></td>
 							<td class="lmz-actions">
 								<button type="button" class="lmz-icon-btn lmz-edit" data-target="#lmz-txn-form" data-json="<?php echo esc_attr(

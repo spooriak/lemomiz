@@ -9,19 +9,6 @@ $t_def_acc = Lemomiz_FD_Finspace::default_account_id();
 $t_biz = Lemomiz_FD_Finspace::business_space_id();
 $t_today = Lemomiz_FD_Jalali::to_shamsi_string(current_time('Y-m-d'), false);
 [$t_cy, $t_cm] = Lemomiz_FD_Jalali::current_shamsi();
-$t_spaces = [];
-foreach (Lemomiz_FD_Finspace::spaces() as $t_sp) {
-	$t_spaces[(int) $t_sp['id']] = $t_sp['name'];
-}
-$t_accounts = [];
-foreach (Lemomiz_FD_Finspace::accounts(true) as $t_a) {
-	$t_accounts[] = [
-		'id' => (int) $t_a['id'],
-		'space' => (int) $t_a['space_id'],
-		'label' =>
-			(isset($t_spaces[(int) $t_a['space_id']]) ? $t_spaces[(int) $t_a['space_id']] . ' › ' : '') . $t_a['name']
-	];
-}
 $t_pmap = [];
 foreach ($t_people as $t_p) {
 	$t_sal = [];
@@ -36,19 +23,12 @@ foreach ($t_people as $t_p) {
 		'months' => $t_sal
 	];
 }
-$acc_opts = function ($with_empty, $empty_label) use ($t_accounts) {
+$acc_opts = function ($with_empty, $empty_label) {
 	$h = $with_empty ? '<option value="">' . esc_html($empty_label) . '</option>' : '';
-	foreach ($t_accounts as $a) {
-		$h .=
-			'<option value="' .
-			esc_attr($a['id']) .
-			'" data-space="' .
-			esc_attr($a['space']) .
-			'">' .
-			esc_html($a['label']) .
-			'</option>';
-	}
-	return $h;
+	return $h .
+		Lemomiz_FD_Finspace::account_options(Lemomiz_FD_Finspace::account_parts(true), 0, function ($id, $p) {
+			return ' data-space="' . esc_attr($p['space']) . '"';
+		});
 };
 ?>
 <script type="application/json" id="lmz-txn-people"><?php echo wp_json_encode([
@@ -56,9 +36,7 @@ $acc_opts = function ($with_empty, $empty_label) use ($t_accounts) {
 	'biz' => $t_biz
 ]); ?></script>
 <div class="lmz-popup" id="lmz-pop-txn" hidden>
-	<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-txn-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'wallet'
- ); ?>
+	<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-txn-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-txn-title">ثبت تراکنش <span class="lmz-form-mode"></span></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 		<form id="lmz-txn-form" class="lmz-ajax-form lmz-form lmz-txn-form" data-route="txn_save">
 			<input type="hidden" name="id" value="0">

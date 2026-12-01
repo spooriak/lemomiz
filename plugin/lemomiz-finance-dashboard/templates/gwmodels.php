@@ -9,8 +9,6 @@ $fa = function ($v) {
 };
 $models = Lemomiz_FD_Gateway::models();
 $site_gws = Lemomiz_FD_Gateway::site_gateways();
-$gw_accounts = Lemomiz_FD_Finspace::accounts_for_select(true);
-$gw_acc_all = Lemomiz_FD_Finspace::accounts_for_select(false);
 ?>
 <div class="lmz-panel">
 	<div class="lmz-panel-head" style="display:flex;justify-content:space-between;align-items:center;">
@@ -96,9 +94,7 @@ $gw_acc_all = Lemomiz_FD_Finspace::accounts_for_select(false);
 					<?php if (!$mod['is_active']): ?><span class="lmz-chip lmz-chip-muted">غیرفعال</span><?php endif; ?>
 				</td>
 				<td><?php echo $is_c ? 'یکجا' : esc_html($fa($mod['installment_count']) . ' قسط'); ?></td>
-				<td><?php echo !empty($mod['account_id']) && isset($gw_acc_all[(int) $mod['account_id']])
-    	? esc_html($gw_acc_all[(int) $mod['account_id']])
-    	: '<span class="lmz-muted">-</span>'; ?></td>
+				<td><?php echo Lemomiz_FD_Finspace::account_html($mod['account_id'] ?? 0); ?></td>
 				<td class="lmz-actions">
 					<button type="button" class="lmz-btn lmz-btn-ghost lmz-gw-edit-model" data-json="<?php echo esc_attr(
      	$mj
@@ -123,9 +119,7 @@ $gw_acc_all = Lemomiz_FD_Finspace::accounts_for_select(false);
 </div>
 
 <div class="lmz-popup" id="lmz-pop-model" hidden>
-<div class="lmz-popup-card lmz-popup-card-wide has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-model-title"><?php echo Lemomiz_FD_UI::popup_art(
-	'settings'
-); ?>
+<div class="lmz-popup-card lmz-popup-card-wide" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-model-title">
 	<div class="lmz-popup-head"><h3 id="lmz-pop-model-title">درگاه و شرایط تسویه</h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 	<form id="lmz-gw-model-form" class="lmz-ajax-form lmz-form" data-route="gw_model_save">
 		<input type="hidden" name="id" value="0">
@@ -141,10 +135,7 @@ $gw_acc_all = Lemomiz_FD_Finspace::accounts_for_select(false);
 		<div class="lmz-field"><label>حساب پیش‌فرض واریز <?php echo Lemomiz_FD_UI::info(
   	'واریزهای این درگاه از این به بعد به این حساب می‌رود. با عوض‌کردن آن، واریزهای قبلی روی حساب قبلی می‌مانند. اگر یک تسویه یا یک تراکنش به حساب دیگری واریز شده، همان‌جا در «تسویه درگاه‌ها» حسابش را عوض کنید.'
   ); ?></label>
-			<select name="account_id"><option value="">بدون حساب</option><?php foreach (
-   	$gw_accounts
-   	as $aid => $al
-   ): ?><option value="<?php echo esc_attr($aid); ?>"><?php echo esc_html($al); ?></option><?php endforeach; ?></select>
+			<select name="account_id"><option value="">بدون حساب</option><?php echo Lemomiz_FD_Finspace::account_options(Lemomiz_FD_Finspace::account_parts(true)); ?></select>
 		</div>
 		<div class="lmz-field"><label>تاریخ شروع (شمسی)</label><input class="lmz-input lmz-date" type="text" name="date_start" autocomplete="off" placeholder="خالی = از ابتدا" readonly></div>
 		<div class="lmz-field lmz-gw-end-wrap"><label>تاریخ پایان (شمسی)</label><input class="lmz-input lmz-date" type="text" name="date_end" autocomplete="off" placeholder="انتخاب تاریخ پایان" readonly></div>

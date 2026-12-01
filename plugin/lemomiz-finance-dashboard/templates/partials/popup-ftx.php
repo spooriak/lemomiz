@@ -4,7 +4,6 @@ if (!defined('ABSPATH')) {
 }
 $cur = isset($cur) ? $cur : Lemomiz_FD_Settings::get('currency_label', 'تومان');
 $tx_types = Lemomiz_FD_Finspace::tx_types();
-$acc_sel = Lemomiz_FD_Finspace::accounts_for_select(true);
 $today_sh = isset($today_sh) ? $today_sh : Lemomiz_FD_Jalali::to_shamsi_string(current_time('Y-m-d'), false);
 $ftx_purp = Lemomiz_FD_Finspace::tx_purposes();
 $ftx_ppl = class_exists('Lemomiz_FD_Personnel') ? Lemomiz_FD_Personnel::all() : [];
@@ -17,9 +16,7 @@ $ftx_loans = (array) $wpdb->get_results(
 );
 ?>
 <div class="lmz-popup" id="lmz-pop-ftx" hidden>
-	<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-ftx-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'transfer'
- ); ?>
+	<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-ftx-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-ftx-title">تراکنش حساب <?php echo Lemomiz_FD_UI::info(
   	'هزینه‌ها و حقوق را از «ثبت تراکنش» در بخش پرداخت‌ها ثبت کنید تا در سود و زیان هم حساب شوند؛ این فرم برای واریز/برداشت/انتقالِ غیرهزینه‌ای است.'
   ); ?> <span class="lmz-form-mode"></span></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
@@ -34,18 +31,8 @@ $ftx_loans = (array) $wpdb->get_results(
 			<div class="lmz-field"><label>تاریخ (شمسی) *</label><input class="lmz-input lmz-date" type="text" name="tx_date" autocomplete="off" readonly required value="<?php echo esc_attr(
    	$today_sh
    ); ?>" data-default="<?php echo esc_attr($today_sh); ?>"></div>
-			<div class="lmz-field"><label class="lmz-ftx-acc-label">حساب *</label><select name="account_id" required><option value="">انتخاب حساب</option><?php foreach (
-   	$acc_sel
-   	as $aid => $al
-   ): ?><option value="<?php echo esc_attr($aid); ?>"><?php echo esc_html(
-	$al
-); ?></option><?php endforeach; ?></select></div>
-			<div class="lmz-field lmz-ftx-to" hidden><label>به حساب *</label><select name="to_account_id"><option value="">حساب مقصد</option><?php foreach (
-   	$acc_sel
-   	as $aid => $al
-   ): ?><option value="<?php echo esc_attr($aid); ?>"><?php echo esc_html(
-	$al
-); ?></option><?php endforeach; ?></select></div>
+			<div class="lmz-field"><label class="lmz-ftx-acc-label">حساب *</label><select name="account_id" required><option value="">انتخاب حساب</option><?php echo Lemomiz_FD_Finspace::account_options(Lemomiz_FD_Finspace::account_parts(true)); ?></select></div>
+			<div class="lmz-field lmz-ftx-to" hidden><label>به حساب *</label><select name="to_account_id"><option value="">حساب مقصد</option><?php echo Lemomiz_FD_Finspace::account_options(Lemomiz_FD_Finspace::account_parts(true)); ?></select></div>
 			<div class="lmz-field"><label>مبلغ (<?php echo esc_html(
    	$cur
    ); ?>) *</label><input class="lmz-input lmz-money" type="text" name="amount" inputmode="decimal" required></div>

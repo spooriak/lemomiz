@@ -636,6 +636,32 @@
 		document.addEventListener('keydown', function (e) {
 			'Escape' === e.key && _();
 		}),
+		// Eye button in the monthly gateway settlement: list the installments behind that row.
+		document.addEventListener('click', function (e) {
+			var t = e.target.closest ? e.target.closest('.lmz-gw-recv-view') : null,
+				root = document.getElementById('lmz-modal-root');
+			if (t && root && !t.disabled) {
+				t.disabled = !0;
+				a(
+					{
+						route: 'gw_month_receivables',
+						jy: t.getAttribute('data-jy'),
+						jm: t.getAttribute('data-jm'),
+						model_id: t.getAttribute('data-model'),
+					},
+					function (ok, d) {
+						t.disabled = !1;
+						ok &&
+							(root.innerHTML =
+								'<div class="lmz-modal-overlay"><div class="lmz-modal-box lmz-modal-wide" role="dialog" aria-modal="true"><div class="lmz-modal-head"><h3>تراکنش‌های ' +
+								I(d.title || '') +
+								'</h3><button type="button" class="lmz-modal-close" aria-label="بستن">×</button></div><div class="lmz-modal-body">' +
+								(d.html || '') +
+								'</div></div></div>');
+					},
+				);
+			}
+		}),
 		document.addEventListener('click', function (e) {
 			var t = e.target.closest ? e.target.closest('.lmz-client-pagination .lmz-page-link') : null;
 			if (t) {
@@ -1332,41 +1358,47 @@
 									s(!0));
 					}));
 			}
+			// Account <option>s grouped by owner; data comes from #lmz-gw-accounts.
 			function d(e, t, n) {
-				var a = { active: {}, all: {} },
+				var a = { active: {}, all: {}, owner: {} },
 					l = document.getElementById('lmz-gw-accounts');
 				try {
 					l && (a = JSON.parse(l.textContent) || a);
 				} catch (e) {}
 				var r = a.all || {},
 					i = a.active || {},
-					o = '';
-				return (
-					(e = parseInt(e, 10) || 0),
-					(t = parseInt(t, 10) || 0),
-					n
-						? (o +=
-								'<option value="0"' +
-								(e ? '' : ' selected') +
-								'>حساب پیش‌فرض' +
-								(t && r[t] ? ' (' + I(r[t]) + ')' : '') +
-								'</option>')
-						: e || (e = t),
-					Object.keys(r).forEach(function (a) {
-						var l = parseInt(a, 10);
-						(i[a] || l === e) &&
-							(o +=
-								'<option value="' +
-								l +
-								'"' +
-								(l === e ? ' selected' : '') +
-								'>' +
-								I(r[a]) +
-								(n || l !== t ? '' : ' (پیش‌فرض)') +
-								'</option>');
-					}),
-					o
-				);
+					w = a.owner || {},
+					o = '',
+					groups = {},
+					order = [];
+				((e = parseInt(e, 10) || 0), (t = parseInt(t, 10) || 0));
+				n
+					? (o +=
+							'<option value="0"' +
+							(e ? '' : ' selected') +
+							'>حساب پیش‌فرض' +
+							(t && r[t] ? ' (' + I(r[t]) + (w[t] ? '، ' + I(w[t]) : '') + ')' : '') +
+							'</option>')
+					: e || (e = t);
+				Object.keys(r).forEach(function (a) {
+					var l = parseInt(a, 10),
+						g = w[a] || '';
+					(i[a] || l === e) &&
+						(groups[g] || ((groups[g] = ''), order.push(g)),
+						(groups[g] +=
+							'<option value="' +
+							l +
+							'"' +
+							(l === e ? ' selected' : '') +
+							'>' +
+							I(r[a]) +
+							(n || l !== t ? '' : ' (پیش‌فرض)') +
+							'</option>'));
+				});
+				order.forEach(function (g) {
+					o += g ? '<optgroup label="' + I(g) + '">' + groups[g] + '</optgroup>' : groups[g];
+				});
+				return o;
 			}
 			(c &&
 				c.addEventListener('click', function () {
@@ -2957,6 +2989,9 @@
 					var t = +e.getAttribute('data-space'),
 						r = a ? t === a : t !== +n.biz;
 					((e.hidden = !r), (e.disabled = !r), r && !l && (l = e.value));
+				});
+				o.querySelectorAll('optgroup').forEach(function (g) {
+					g.hidden = !g.querySelector('option:not([hidden])');
 				});
 				var i = o.options[o.selectedIndex];
 				((e || (i && i.disabled)) && (o.value = a ? l : i && !i.disabled ? o.value : ''),

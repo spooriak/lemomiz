@@ -340,9 +340,7 @@ if (!in_array($ms_jy, $yr_list, true)) {
 </div>
 
 <div class="lmz-popup" id="lmz-pop-msettings" hidden>
-<div class="lmz-popup-card lmz-popup-card-wide has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-ms-title"><?php echo Lemomiz_FD_UI::popup_art(
-	'settings'
-); ?>
+<div class="lmz-popup-card lmz-popup-card-wide" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-ms-title">
 	<div class="lmz-popup-head"><h3 id="lmz-pop-ms-title">تنظیمات ماهانه</h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 	<form id="lmz-msettings-form" class="lmz-ajax-form lmz-form" data-route="monthly_settings_save">
 		<input type="hidden" name="ms_jy" value="<?php echo esc_attr($ms_jy); ?>">

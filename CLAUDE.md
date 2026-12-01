@@ -11,4 +11,5 @@
 ## تست
 - `php dev/test-discount.php`: تخفیف ردیف فاکتور، بدون نیاز به وردپرس (stubها در `dev/harness/`).
 - `php -S 127.0.0.1:8899 dev/harness/router.php` سپس `/?lmz_invoice=9001`: پاپ‌آپ واقعی فاکتور با CSS/JS افزونه و یک سفارش جعلی. با `LMZ_PLUGIN_DIR=dev/build/lemomiz-finance-dashboard` نسخه‌ی build را تست کن.
+- صفحه‌های دیگر هارنس: `/gateways` (قالب واقعی تسویه درگاه‌ها با داده‌ی جعلی) و `/popups` (پاپ‌آپ ثبت تراکنش و تراکنش حساب). داده‌ی نمونه در `dev/harness/fixtures.php`.
 - نصب وردپرس کامل در این محیط مجاز نشد؛ تست‌های قبلی (API، حساب‌ها، بکاپ) فعلاً قابل اجرا نیستند.

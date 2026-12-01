@@ -451,6 +451,14 @@ echo isset($sums[$i]['title']) ? ' title="' . esc_attr($sums[$i]['title']) . '"'
 			}
 			return $out;
 		}
+		if ('gateways' === $view) {
+			// Same figure as the "cash received this month" card: cash sales plus installments due.
+			for ($m = 1; $m <= 12; $m++) {
+				$c = Lemomiz_FD_Gateway::month_cash((int) $jy, $m);
+				$out[$m] = $fmt((float) $c['cash_receipt']);
+			}
+			return $out;
+		}
 		if ('expenses' === $view) {
 			$py = Lemomiz_FD_Calculator::payments_year((int) $jy);
 			for ($m = 1; $m <= 12; $m++) {

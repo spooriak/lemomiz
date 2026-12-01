@@ -13,9 +13,24 @@ if ( 0 === strpos( $path, '/plugin/' ) ) {
 	readfile( $f );
 	exit;
 }
+if ( '/gateways' === $path ) {
+	require __DIR__ . '/gateways-page.php';
+	exit;
+}
+if ( '/popups' === $path ) {
+	require __DIR__ . '/popups.php';
+	exit;
+}
 if ( '/ajax' === $path ) {
 	header( 'Content-Type: application/json' );
 	$route = $_POST['route'] ?? '';
+	if ( 'gw_month_receivables' === $route ) {
+		require __DIR__ . '/fixtures.php';
+		foreach ( array( 'class-gateway', 'class-ajax' ) as $c ) { require_once $dir . '/includes/' . $c . '.php'; }
+		$fn = new ReflectionMethod( 'Lemomiz_FD_Ajax', 'gw_month_receivables' );
+		$fn->setAccessible( true );
+		$fn->invoke( null );
+	}
 	if ( 'invoice_data' === $route ) {
 		$p = Lemomiz_FD_Invoice::order_payload( 9001 );
 		if ( is_file( $store ) ) { $p['saved'] = json_decode( file_get_contents( $store ), true ); }

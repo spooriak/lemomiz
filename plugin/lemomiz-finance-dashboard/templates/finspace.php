@@ -403,9 +403,7 @@ endforeach; ?>
 	$run = isset($balances[$sel_acc]) ? (float) $balances[$sel_acc]['balance'] : 0.0;
 	?>
 <div class="lmz-panel" id="lmz-ledger">
-	<div class="lmz-panel-head"><h3>گردش حساب: <?php echo esc_html(
- 	Lemomiz_FD_Finspace::account_label($sel_acc)
- ); ?></h3><a class="lmz-btn lmz-btn-ghost lmz-btn-sm" href="<?php echo esc_url(
+	<div class="lmz-panel-head"><h3>گردش حساب: <?php echo Lemomiz_FD_Finspace::account_html($sel_acc); ?></h3><a class="lmz-btn lmz-btn-ghost lmz-btn-sm" href="<?php echo esc_url(
 	Lemomiz_FD_Admin_App::view_url('finspace')
 ); ?>">بستن</a></div>
 	<?php if (empty($ledger)): ?>
@@ -495,9 +493,7 @@ endif; ?>
 <!--/lmz-shared-->
 
 <div class="lmz-popup" id="lmz-pop-person" hidden>
-	<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-person-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'users'
- ); ?>
+	<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-person-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-person-title">عضو <?php echo Lemomiz_FD_UI::info(
   	'با ثبت عضو، یک فضای مالی هم‌نام او با یک حساب پیش‌فرض ساخته می‌شود؛ مشخصات حساب را بعداً تکمیل کنید.'
   ); ?> <span class="lmz-form-mode"></span></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
@@ -528,9 +524,7 @@ endif; ?>
 </div>
 
 <div class="lmz-popup" id="lmz-pop-space" hidden>
-	<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-space-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'store'
- ); ?>
+	<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-space-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-space-title">نام فضای کسب‌وکار</h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 		<form id="lmz-space-form" class="lmz-ajax-form lmz-form" data-route="fin_space_save">
 			<input type="hidden" name="id" value="0">
@@ -543,9 +537,7 @@ endif; ?>
 </div>
 
 <div class="lmz-popup" id="lmz-pop-account" hidden>
-	<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-account-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'bank'
- ); ?>
+	<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-account-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-account-title">حساب <span class="lmz-form-mode"></span></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 		<form id="lmz-account-form" class="lmz-ajax-form lmz-form" data-route="fin_account_save">
 			<input type="hidden" name="id" value="0">
@@ -575,9 +567,7 @@ endif; ?>
 </div>
 
 <div class="lmz-popup" id="lmz-pop-move" hidden>
-	<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-move-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'users'
- ); ?>
+	<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-move-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-move-title">انتقال حساب <span class="lmz-form-mode"></span></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 		<form id="lmz-move-form" class="lmz-ajax-form lmz-form" data-route="fin_account_move">
 			<input type="hidden" name="id" value="0">

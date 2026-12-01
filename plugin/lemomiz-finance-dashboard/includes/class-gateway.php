@@ -1201,6 +1201,26 @@ class Lemomiz_FD_Gateway {
 		}
 		return $out;
 	}
+	/** Receivables of one model due in a Jalali month: exactly the rows monthly_aggregate() sums. */
+	public static function month_receivables($jy, $jm, $model_id) {
+		$range = Lemomiz_FD_Jalali::shamsi_month_range($jy, $jm);
+		return self::list_receivables([
+			'model_id' => (int) $model_id,
+			'from' => substr($range['start'], 0, 10),
+			'to' => substr($range['end'], 0, 10),
+			'limit' => 500
+		]);
+	}
+	public static function receivable_status_labels() {
+		return [
+			'unpaid' => ['دریافت نشده', 'lmz-chip-muted'],
+			'paid' => ['دریافت شد', 'lmz-chip-good'],
+			'partial' => ['دریافت ناقص', 'lmz-chip-warn'],
+			'mismatch' => ['مغایرت دارد', 'lmz-chip-danger'],
+			'overdue' => ['عقب‌افتاده', 'lmz-chip-overdue'],
+			'cancelled' => ['لغوشده', 'lmz-chip-muted']
+		];
+	}
 	public static function save_settlement($jy, $jm, $model_id, $data) {
 		global $wpdb;
 		$t = Lemomiz_FD_Database::table('gateway_monthly_settlements');

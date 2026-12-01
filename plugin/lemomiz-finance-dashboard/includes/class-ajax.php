@@ -44,6 +44,7 @@ class Lemomiz_FD_Ajax {
 			'gw_backfill' => 'gw_backfill',
 			'gw_settlement_save' => 'gw_settlement_save',
 			'gw_settlement_delete' => 'gw_settlement_delete',
+			'gw_month_receivables' => 'gw_month_receivables',
 			'product_cost_save' => 'product_cost_save',
 			'product_cost_bulk_save' => 'product_cost_bulk_save',
 			'product_cost_delete' => 'product_cost_delete',
@@ -78,7 +79,7 @@ class Lemomiz_FD_Ajax {
 		if (!isset($map[$route])) {
 			wp_send_json_error(['message' => 'عملیات نامعتبر.'], 400);
 		}
-		$read_only = in_array($route, ['notif_read', 'label_data', 'catalog_data', 'invoice_data'], true);
+		$read_only = in_array($route, ['notif_read', 'label_data', 'catalog_data', 'invoice_data', 'gw_month_receivables'], true);
 		$req_id = isset($_POST['req_id'])
 			? preg_replace('/[^a-z0-9]/', '', strtolower((string) wp_unslash($_POST['req_id'])))
 			: '';
@@ -200,6 +201,86 @@ class Lemomiz_FD_Ajax {
 		wp_send_json_success(
 			array_merge(['message' => ''], Lemomiz_FD_WooCommerce_Reader::catalog_data($all ? [] : $ids))
 		);
+	}
+	/** Read-only list of the installments behind one row of the monthly gateway settlement. */
+	private static function gw_month_receivables() {
+		$jy = Lemomiz_FD_Security::int($_POST['jy'] ?? 0);
+		$jm = Lemomiz_FD_Security::int($_POST['jm'] ?? 0);
+		$mid = Lemomiz_FD_Security::int($_POST['model_id'] ?? 0);
+		if ($jy < 1300 || $jy > 1600 || $jm < 1 || $jm > 12 || $mid < 1) {
+			wp_send_json_error(['message' => 'درخواست نامعتبر است.'], 400);
+		}
+		$model = Lemomiz_FD_Gateway::get_model($mid);
+		$sts = Lemomiz_FD_Gateway::settlements_for_month($jy, $jm);
+		$def = Lemomiz_FD_Gateway::settlement_account($sts[$mid] ?? null, $model);
+		$labels = Lemomiz_FD_Gateway::receivable_status_labels();
+		$m = function ($v) {
+			return esc_html(Lemomiz_FD_Jalali::money($v));
+		};
+		$fa = function ($v) {
+			return esc_html(Lemomiz_FD_Jalali::to_persian_digits($v));
+		};
+		$today = current_time('Y-m-d');
+		$sum = ['gross' => 0.0, 'fee' => 0.0, 'net' => 0.0, 'paid' => 0.0];
+		$rows = '';
+		$list = Lemomiz_FD_Gateway::month_receivables($jy, $jm, $mid);
+		foreach ($list as $r) {
+			$st = (string) $r['paid_status'];
+			[$sl, $sc] = $labels[$st] ?? [$st, 'lmz-chip-muted'];
+			if ('unpaid' === $st && $r['due_date'] < $today) {
+				$sc = 'lmz-chip-overdue';
+			}
+			$acc = (int) $r['account_id'] > 0 ? (int) $r['account_id'] : (int) $def;
+			$sum['gross'] += (float) $r['gross_installment_amount'];
+			$sum['fee'] += (float) $r['fee_amount'];
+			$sum['net'] += (float) $r['net_expected_amount'];
+			$sum['paid'] += (float) $r['actual_paid_amount'];
+			$rows .=
+				'<tr><td>' .
+				$fa($r['order_number']) .
+				'</td><td>' .
+				$fa($r['installment_number'] . '/' . $r['total_installments']) .
+				'</td><td>' .
+				esc_html(Lemomiz_FD_Jalali::to_shamsi_string($r['due_date'])) .
+				'</td><td>' .
+				$m($r['gross_installment_amount']) .
+				'</td><td>' .
+				$m($r['fee_amount']) .
+				'</td><td><b>' .
+				$m($r['net_expected_amount']) .
+				'</b></td><td>' .
+				(null !== $r['actual_paid_amount'] ? $m($r['actual_paid_amount']) : '<span class="lmz-muted">-</span>') .
+				'</td><td>' .
+				Lemomiz_FD_Finspace::account_html($acc) .
+				'</td><td><span class="lmz-chip ' .
+				esc_attr($sc) .
+				'">' .
+				esc_html($sl) .
+				'</span></td></tr>';
+		}
+		$html =
+			'<div class="lmz-table-scroll"><table class="lmz-table lmz-table-sm"><thead><tr><th>سفارش</th><th>قسط</th><th>سررسید</th><th>ناخالص</th><th>کارمزد</th><th>خالص مورد انتظار</th><th>واریز واقعی</th><th>حساب واریز</th><th>وضعیت</th></tr></thead><tbody>' .
+			($rows ? $rows : '<tr><td colspan="9" class="lmz-muted">قسطی برای این درگاه در این ماه نیست.</td></tr>') .
+			'</tbody>' .
+			($rows
+				? '<tfoot><tr class="lmz-row-total"><td colspan="3">جمع ' .
+					$fa(count($list)) .
+					' قسط</td><td>' .
+					$m($sum['gross']) .
+					'</td><td>' .
+					$m($sum['fee']) .
+					'</td><td><b>' .
+					$m($sum['net']) .
+					'</b></td><td>' .
+					$m($sum['paid']) .
+					'</td><td colspan="2"></td></tr></tfoot>'
+				: '') .
+			'</table></div>';
+		wp_send_json_success([
+			'message' => '',
+			'title' => ($model ? $model['name'] : 'درگاه') . '، ' . Lemomiz_FD_Jalali::$months[$jm] . ' ' . Lemomiz_FD_Jalali::to_persian_digits($jy),
+			'html' => $html
+		]);
 	}
 	private static function invoice_data() {
 		$p = Lemomiz_FD_Invoice::order_payload(Lemomiz_FD_Security::int($_POST['order_id'] ?? 0));

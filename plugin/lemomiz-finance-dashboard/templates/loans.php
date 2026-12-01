@@ -16,10 +16,9 @@ foreach ((array) $count_rows as $cr) {
 	$inst_counts[(int) $cr['loan_id']] = ['total' => (int) $cr['total_c'], 'paid' => (int) $cr['paid_c']];
 }
 $today_sh = Lemomiz_FD_Jalali::to_shamsi_string(current_time('Y-m-d'), false);
-$acc_list = Lemomiz_FD_Finspace::accounts_for_select(true);
 $acc_all = Lemomiz_FD_Finspace::accounts_for_select(false);
 $def_acc = (int) Lemomiz_FD_Finspace::default_account_id();
-$acc_sel = function ($name, $id, $empty = 'بدون حساب') use ($acc_list, $def_acc) {
+$acc_sel = function ($name, $id, $empty = 'بدون حساب') use ($def_acc) {
 	$h =
 		'<select name="' .
 		esc_attr($name) .
@@ -30,16 +29,7 @@ $acc_sel = function ($name, $id, $empty = 'بدون حساب') use ($acc_list, $
 		'"><option value="">' .
 		esc_html($empty) .
 		'</option>';
-	foreach ($acc_list as $aid => $al) {
-		$h .=
-			'<option value="' .
-			esc_attr($aid) .
-			'"' .
-			selected($def_acc, $aid, false) .
-			'>' .
-			esc_html($al) .
-			'</option>';
-	}
+	$h .= Lemomiz_FD_Finspace::account_options(Lemomiz_FD_Finspace::account_parts(true), $def_acc);
 	return $h . '</select>';
 };
 $today_g = current_time('Y-m-d');
@@ -181,9 +171,7 @@ $all_pct = $sum_total > 0 ? max(0, min(100, round(($total_paid / $sum_total) * 1
 <?php endif; ?>
 
 <div class="lmz-popup" id="lmz-pop-loan" hidden>
-<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-loan-title"><?php echo Lemomiz_FD_UI::popup_art(
-	'calendar'
-); ?>
+<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-loan-title">
 	<div class="lmz-popup-head"><h3 id="lmz-pop-loan-title">ثبت تعهد <span class="lmz-form-mode"></span></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 	<form id="lmz-loan-form" class="lmz-ajax-form lmz-form" data-route="loan_save">
 		<input type="hidden" name="id" value="0">
@@ -263,9 +251,7 @@ $all_pct = $sum_total > 0 ? max(0, min(100, round(($total_paid / $sum_total) * 1
 </div>
 
 <div class="lmz-popup" id="lmz-pop-inst" hidden>
-<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-inst-title"><?php echo Lemomiz_FD_UI::popup_art(
-	'receipt'
-); ?>
+<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-inst-title">
 	<div class="lmz-popup-head"><h3 id="lmz-pop-inst-title">ویرایش قسط <span class="lmz-form-mode"></span></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 	<form id="lmz-inst-form" class="lmz-ajax-form lmz-form" data-route="loan_installment_save">
 		<input type="hidden" name="id" value="0">
@@ -310,9 +296,7 @@ $all_pct = $sum_total > 0 ? max(0, min(100, round(($total_paid / $sum_total) * 1
 </div>
 
 <div class="lmz-popup" id="lmz-pop-instpay" hidden>
-<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-instpay-title"><?php echo Lemomiz_FD_UI::popup_art(
-	'wallet'
-); ?>
+<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-instpay-title">
 	<div class="lmz-popup-head"><h3 id="lmz-pop-instpay-title">پرداخت قسط <span class="lmz-form-mode"></span></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 	<form id="lmz-instpay-form" class="lmz-ajax-form lmz-form" data-route="loan_installment_pay">
 		<input type="hidden" name="id" value="0">
@@ -504,7 +488,7 @@ $all_pct = $sum_total > 0 ? max(0, min(100, round(($total_paid / $sum_total) * 1
         	)
         	: '-';
         echo $is_paid && !empty($it['account_id']) && isset($acc_all[(int) $it['account_id']])
-        	? '<br><small>' . esc_html('از ' . $acc_all[(int) $it['account_id']]) . '</small>'
+        	? '<br><small>از ' . Lemomiz_FD_Finspace::account_html($it['account_id']) . '</small>'
         	: '';
         ?></td>
 								<td class="lmz-actions">

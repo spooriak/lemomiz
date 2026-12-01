@@ -8595,3 +8595,64 @@ html.lmz-framed body {
 		grid-column: 1/-1;
 	}
 }
+
+/* ===== 1.19.8 ===== */
+.lmz-acc {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	vertical-align: middle;
+}
+.lmz-acc-tag {
+	display: inline-block;
+	padding: 1px 8px;
+	border-radius: 999px;
+	background: var(--lmz-brand-bg);
+	color: var(--lmz-brand);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1.6;
+	white-space: nowrap;
+}
+.lmz-txn-form .lmz-field:has(#lmz-txn-acc):has(+ .lmz-field[hidden]) {
+	grid-column: 1/-1;
+}
+@media (max-width: 560px) {
+	.lmz-seg-3 {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 6px;
+	}
+	.lmz-seg-3 .lmz-seg-opt > span {
+		grid-template-columns: 1fr;
+		justify-items: center;
+		row-gap: 4px;
+		padding: 10px 6px;
+		text-align: center;
+	}
+	.lmz-seg-3 .lmz-seg-opt > span .lmz-ico {
+		grid-row: auto;
+	}
+	.lmz-seg-3 .lmz-seg-opt b {
+		font-size: 12px;
+		line-height: 1.4;
+	}
+	.lmz-seg-3 .lmz-seg-opt small {
+		display: none;
+	}
+}
+.lmz-modal-box.lmz-modal-wide {
+	max-width: 980px;
+}
+.lmz-modal-wide .lmz-modal-body {
+	padding: 12px 18px 18px;
+}
+.lmz-modal-wide .lmz-table td,
+.lmz-modal-wide .lmz-table th {
+	white-space: nowrap;
+}
+.lmz-table .lmz-col-icon {
+	width: 1%;
+	padding-inline: 6px;
+	text-align: center;
+}

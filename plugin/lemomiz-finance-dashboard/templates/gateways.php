@@ -14,8 +14,14 @@ if ($is_main) {
 	Lemomiz_FD_Gateway::ensure_month_built($jy, $jm);
 }
 $site_gws = Lemomiz_FD_Gateway::site_gateways();
-$gw_accounts = Lemomiz_FD_Finspace::accounts_for_select(true);
-$gw_acc_all = Lemomiz_FD_Finspace::accounts_for_select(false);
+$gw_acc_json = ['active' => [], 'all' => [], 'owner' => []];
+foreach (Lemomiz_FD_Finspace::account_parts(false) as $gw_aid => $gw_ap) {
+	$gw_acc_json['all'][$gw_aid] = $gw_ap['name'];
+	$gw_acc_json['owner'][$gw_aid] = $gw_ap['owner'];
+}
+foreach (Lemomiz_FD_Finspace::account_parts(true) as $gw_aid => $gw_ap) {
+	$gw_acc_json['active'][$gw_aid] = $gw_ap['name'];
+}
 $models = Lemomiz_FD_Gateway::models();
 $model_acc = [];
 foreach ($models as $mm0) {
@@ -165,11 +171,12 @@ $settle_class = [
 				<th>تاریخ واریز</th>
 				<th>حساب واریز</th>
 				<th>عملیات</th>
+				<th class="lmz-col-icon">تراکنش‌ها</th>
 			</tr>
 		</thead>
 		<tbody>
 		<?php if (empty($monthly_agg)): ?>
-			<tr><td colspan="14" class="lmz-muted">برای این ماه هیچ اقساط قسطیِ سررسیدی وجود ندارد.</td></tr>
+			<tr><td colspan="15" class="lmz-muted">برای این ماه هیچ اقساط قسطیِ سررسیدی وجود ندارد.</td></tr>
 		<?php else:foreach ($monthly_agg as $ag):
 
   		$scls = isset($settle_class[$ag['status']]) ? $settle_class[$ag['status']] : 'lmz-chip-muted';
@@ -213,7 +220,7 @@ $settle_class = [
     	? esc_html(Lemomiz_FD_Jalali::to_shamsi_string($ag['actual_date']))
     	: '<span class="lmz-muted">-</span>'; ?></td>
 				<td><?php
-    echo $ag['account_id'] ? esc_html($gw_acc_all[$ag['account_id']] ?? '-') : '<span class="lmz-muted">-</span>';
+    echo Lemomiz_FD_Finspace::account_html($ag['account_id']);
     echo $ag['account_id'] && $ag['account_id'] !== $ag['default_account_id']
     	? ' <span class="lmz-chip lmz-chip-warn">غیر پیش‌فرض</span>'
     	: '';
@@ -231,10 +238,50 @@ $settle_class = [
 ); ?></button>
 					<?php endif; ?>
 				</td>
+				<td class="lmz-col-icon">
+					<button type="button" class="lmz-icon-btn lmz-gw-recv-view" data-jy="<?php echo esc_attr(
+     	(int) $jy
+     ); ?>" data-jm="<?php echo esc_attr((int) $jm); ?>" data-model="<?php echo esc_attr(
+	(int) $ag['payment_model_id']
+); ?>" title="تراکنش‌های این تسویه" aria-label="<?php echo esc_attr(
+	'تراکنش‌های ' . $ag['gateway_name']
+); ?>"><?php echo Lemomiz_FD_UI::icon('eye', 15); ?></button>
+				</td>
 			</tr>
 		<?php
   	endforeach;endif; ?>
 		</tbody>
+		<?php if (!empty($monthly_agg)):
+  	$agt = ['order_count' => 0, 'gross' => 0.0, 'fee_amount' => 0.0, 'expected_net' => 0.0, 'extra_fee' => 0.0, 'actual' => 0.0, 'net_in_hand' => 0.0, 'difference' => 0.0];
+  	$ag_has_actual = false;
+  	foreach ($monthly_agg as $ag) {
+  		foreach (['order_count', 'gross', 'fee_amount', 'expected_net', 'extra_fee', 'net_in_hand', 'difference'] as $k) {
+  			$agt[$k] += (float) $ag[$k];
+  		}
+  		if (null !== $ag['actual_received']) {
+  			$agt['actual'] += (float) $ag['actual_received'];
+  			$ag_has_actual = true;
+  		}
+  	}
+  	?>
+		<tfoot>
+			<tr class="lmz-row-total">
+				<td>جمع کل</td>
+				<td><?php echo esc_html($fa((int) $agt['order_count'])); ?></td>
+				<td><?php echo esc_html($m($agt['gross'])); ?></td>
+				<td></td>
+				<td><?php echo esc_html($m($agt['fee_amount'])); ?></td>
+				<td><b><?php echo esc_html($m($agt['expected_net'])); ?></b></td>
+				<td><?php echo esc_html($m($agt['extra_fee'])); ?></td>
+				<td><?php echo $ag_has_actual ? esc_html($m($agt['actual'])) : '<span class="lmz-muted">-</span>'; ?></td>
+				<td><?php echo esc_html($m($agt['net_in_hand'])); ?></td>
+				<td><?php echo 0 != round($agt['difference'], 2)
+    	? '<span class="lmz-neg">' . esc_html($m($agt['difference'])) . '</span>'
+    	: '<span class="lmz-muted">۰</span>'; ?></td>
+				<td colspan="5"></td>
+			</tr>
+		</tfoot>
+		<?php endif; ?>
 	</table>
 	</div>
 </div>
@@ -347,7 +394,7 @@ $settle_class = [
 				<td><?php echo esc_html($m($o['total'])); ?></td>
 				<td><?php echo $rec && (float) $rec['fee_amount'] > 0 ? esc_html($m($rec['fee_amount'])) : '-'; ?></td>
 				<td><?php echo $rec ? '<b>' . esc_html($m($rec['actual_paid_amount'])) . '</b>' : '-'; ?></td>
-				<td><?php echo $acc ? esc_html($gw_acc_all[$acc] ?? '-') : '<span class="lmz-muted">-</span>'; ?></td>
+				<td><?php echo Lemomiz_FD_Finspace::account_html($acc); ?></td>
 				<td><?php echo $acc
     	? '<span class="lmz-status is-ok is-static">' .
     		Lemomiz_FD_UI::icon('check-circle', 14) .
@@ -378,21 +425,14 @@ $settle_class = [
 	</div>
 </div>
 <div class="lmz-popup" id="lmz-pop-c2c" hidden>
-	<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-c2c-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'wallet'
- ); ?>
+	<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-c2c-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-c2c-title">تسویه‌ی کارت به کارت <?php echo Lemomiz_FD_UI::info(
   	'کارمزد به‌صورت هزینه‌ی «کارمزد تراکنش» همان حساب ثبت می‌شود و مبلغ واریز واقعی به مانده‌ی حساب اضافه می‌شود.'
   ); ?></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 		<form id="lmz-c2c-form" class="lmz-ajax-form lmz-form" data-route="c2c_save">
 			<input type="hidden" name="order_id" value="0">
 			<div class="lmz-field lmz-field-wide"><label>سفارش</label><input class="lmz-input" type="text" name="c2c_label" readonly tabindex="-1"></div>
-			<div class="lmz-field"><label>واریز به حساب *</label><select name="account_id" required><option value="">انتخاب حساب</option><?php foreach (
-   	$gw_accounts
-   	as $aid => $al
-   ): ?><option value="<?php echo esc_attr($aid); ?>"><?php echo esc_html(
-	$al
-); ?></option><?php endforeach; ?></select></div>
+			<div class="lmz-field"><label>واریز به حساب *</label><select name="account_id" required><option value="">انتخاب حساب</option><?php echo Lemomiz_FD_Finspace::account_options(Lemomiz_FD_Finspace::account_parts(true)); ?></select></div>
 			<div class="lmz-field"><label>تاریخ واریز</label><input class="lmz-input lmz-date" type="text" name="date" readonly autocomplete="off"></div>
 			<div class="lmz-field"><label>کارمزد / کسورات (<?php echo esc_html(
    	$cur
@@ -460,7 +500,7 @@ endif; ?>
 
 <!--lmz-shared:bottom-->
 <script type="application/json" id="lmz-gw-accounts"><?php echo wp_json_encode(
-	['active' => $gw_accounts, 'all' => $gw_acc_all],
+	$gw_acc_json,
 	JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
 ); ?></script>
 <div class="lmz-panel lmz-list" id="lmz-recv">
@@ -558,7 +598,7 @@ endif; ?>
     	? '<span class="lmz-neg">' . esc_html($m($r['difference_amount'])) . '</span>'
     	: '<span class="lmz-muted">۰</span>'; ?></td>
 				<td><?php
-    echo $r_acc ? esc_html($gw_acc_all[$r_acc] ?? '-') : '<span class="lmz-muted">-</span>';
+    echo Lemomiz_FD_Finspace::account_html($r_acc);
     echo (int) $r['account_id'] > 0 && (int) $r['account_id'] !== $recv_def[(int) $r['id']]
     	? ' <span class="lmz-chip lmz-chip-warn">غیر پیش‌فرض</span>'
     	: '';

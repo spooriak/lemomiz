@@ -254,6 +254,13 @@ class Lemomiz_FD_UI {
 		}
 		return ($v < 0 ? '−' : '') . Lemomiz_FD_Jalali::to_persian_digits($s);
 	}
+	/** Account name with its owner shown as a small tag beside it. */
+	public static function account_tag($name, $owner) {
+		return '<span class="lmz-acc">' .
+			esc_html($name) .
+			('' !== (string) $owner ? ' <span class="lmz-acc-tag">' . esc_html($owner) . '</span>' : '') .
+			'</span>';
+	}
 	public static function millions_label($v, $currency = '') {
 		if (abs((float) $v) < 1) {
 			return '-';

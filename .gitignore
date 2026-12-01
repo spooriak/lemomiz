@@ -3,3 +3,4 @@ dev/wordpress/
 dev/build/
 dist/
 *.zip
+dev/wordpress-dl/

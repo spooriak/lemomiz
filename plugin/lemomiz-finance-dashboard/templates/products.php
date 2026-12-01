@@ -199,9 +199,7 @@ foreach ($products_select as $ps) {
 ?>
 <script type="application/json" id="lmz-var-map"><?php echo wp_json_encode($var_map); ?></script>
 <div class="lmz-popup" id="lmz-pop-pcost" hidden>
-	<div class="lmz-popup-card lmz-popup-card-wide has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-pcost-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'package'
- ); ?>
+	<div class="lmz-popup-card lmz-popup-card-wide" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-pcost-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-pcost-title">هزینه تولید واحد <?php echo Lemomiz_FD_UI::info(
   	'هر تعداد موضوع هزینه که لازم است اضافه کنید؛ جمع ردیف‌ها «هزینه تولید واحد» محسوب می‌شود. این عدد فقط برای محاسبه‌ی سود محصول است و هزینه‌ی واقعی در داشبورد نیست.'
   ); ?></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
@@ -251,9 +249,7 @@ echo $ps['sku'] ? '، ' . esc_html($ps['sku']) : '';
 </div>
 
 <div class="lmz-popup" id="lmz-pop-pcost-bulk" hidden>
-	<div class="lmz-popup-card has-art" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-pcb-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'package'
- ); ?>
+	<div class="lmz-popup-card" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-pcb-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-pcb-title">هزینه تولید گروهی</h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>
 		<form id="lmz-pcost-bulk-form" class="lmz-ajax-form lmz-form" data-route="product_cost_bulk_save">
 			<div class="lmz-bulk-items" hidden></div>
@@ -289,9 +285,7 @@ if (!$ws_tiers) {
 }
 ?>
 <div class="lmz-popup" id="lmz-pop-wholesale" hidden>
-	<div class="lmz-popup-card has-art lmz-popup-card-wide" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-ws-title"><?php echo Lemomiz_FD_UI::popup_art(
- 	'package'
- ); ?>
+	<div class="lmz-popup-card lmz-popup-card-wide" role="dialog" aria-modal="true" aria-labelledby="lmz-pop-ws-title">
 		<div class="lmz-popup-head"><h3 id="lmz-pop-ws-title">فروش عمده و کاتالوگ PDF <?php echo Lemomiz_FD_UI::info(
   	'هر پله یعنی «از این تعداد به بالا، این درصد تخفیف». قیمت عمده‌ی هر محصول از قیمت فعلی روی سایت حساب می‌شود. کاتالوگ PDF در اندازه‌ی A4 با صفحه‌ی جلد، تاریخ صدور و اعتبار یک‌هفته‌ای ساخته می‌شود.'
   ); ?></h3><button type="button" class="lmz-popup-close" aria-label="بستن">×</button></div>

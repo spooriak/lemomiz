@@ -606,17 +606,68 @@ class Lemomiz_FD_Finspace {
 		$sql = "SELECT * FROM {$t}" . ($active_only ? ' WHERE is_active = 1' : '') . ' ORDER BY space_id ASC, id ASC';
 		return (array) $wpdb->get_results($sql, ARRAY_A);
 	}
-	public static function accounts_for_select($active_only = true) {
+	/** Account id => [name, owner, space] where owner is the name of the account's space (person or business). */
+	public static function account_parts($active_only = true) {
 		$spaces = [];
 		foreach (self::spaces() as $sp) {
 			$spaces[(int) $sp['id']] = $sp['name'];
 		}
 		$out = [];
 		foreach (self::accounts($active_only) as $a) {
-			$sp = isset($spaces[(int) $a['space_id']]) ? $spaces[(int) $a['space_id']] . ' › ' : '';
-			$out[(int) $a['id']] = $sp . $a['name'];
+			$out[(int) $a['id']] = [
+				'name' => (string) $a['name'],
+				'owner' => (string) ($spaces[(int) $a['space_id']] ?? ''),
+				'space' => (int) $a['space_id']
+			];
 		}
 		return $out;
+	}
+	/** Plain-text labels for places that cannot show a tag: "name (owner)". */
+	public static function accounts_for_select($active_only = true) {
+		$out = [];
+		foreach (self::account_parts($active_only) as $id => $p) {
+			$out[$id] = $p['name'] . ('' !== $p['owner'] ? ' (' . $p['owner'] . ')' : '');
+		}
+		return $out;
+	}
+	/** Account name followed by its owner as a tag, escaped for HTML. */
+	public static function account_html($id, $empty = '-') {
+		static $map = null;
+		if (null === $map) {
+			$map = self::account_parts(false);
+		}
+		$id = (int) $id;
+		if (!$id || !isset($map[$id])) {
+			return '<span class="lmz-muted">' . esc_html($empty) . '</span>';
+		}
+		return Lemomiz_FD_UI::account_tag($map[$id]['name'], $map[$id]['owner']);
+	}
+	/**
+	 * <option>s grouped by owner (one <optgroup> per person or business).
+	 * $extra(id, parts) may return more attributes for an option.
+	 */
+	public static function account_options($parts, $selected = 0, $extra = null) {
+		$groups = [];
+		foreach ($parts as $id => $p) {
+			$groups[$p['owner']][$id] = $p;
+		}
+		$h = '';
+		foreach ($groups as $owner => $items) {
+			$h .= '' !== $owner ? '<optgroup label="' . esc_attr($owner) . '">' : '';
+			foreach ($items as $id => $p) {
+				$h .=
+					'<option value="' .
+					esc_attr($id) .
+					'"' .
+					selected((int) $selected, (int) $id, false) .
+					($extra ? call_user_func($extra, $id, $p) : '') .
+					'>' .
+					esc_html($p['name']) .
+					'</option>';
+			}
+			$h .= '' !== $owner ? '</optgroup>' : '';
+		}
+		return $h;
 	}
 	public static function account_label($id) {
 		static $map = null;
