@@ -38,16 +38,20 @@
   function openPanel(name) {
     var el = $('[data-panel="' + name + '"]');
     if (!el) return;
+    if (name === 'search') {
+      var hdr = $('.site-header'); var top = hdr ? Math.max(0, hdr.getBoundingClientRect().bottom) : 0;
+      el.style.setProperty('--sd-top', top + 'px');
+      var i = $('input', el); setTimeout(function () { i && i.focus(); }, 50);
+    }
     el.classList.add('open');
-    document.documentElement.style.overflow = 'hidden';
-    if (name === 'search') { var i = $('input', el); setTimeout(function () { i && i.focus(); }, 50); }
+    if (name !== 'search') document.documentElement.style.overflow = 'hidden';
     if (name === 'cart') renderMiniCart();
   }
   function closePanels() {
     $$('[data-panel].open').forEach(function (p) { p.classList.remove('open'); });
     document.documentElement.style.overflow = '';
   }
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanels(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closePanels(); $$('[data-modal].open').forEach(function (m) { m.classList.remove('open'); }); } });
 
   /* ---------- cart ---------- */
   function getCart() { return store('lmz_cart') || []; }
@@ -72,9 +76,28 @@
   function shipBar(total) {
     var t = CONFIG.freeShipping;
     if (!t) return '';
-    var pct = Math.min(100, total / t * 100);
-    var msg = total >= t ? 'ارسال شما رایگان شد 🎉' : money(t - total) + ' تا ارسال رایگان';
-    return '<div class="ship-bar">' + msg + '<div class="track"><div class="fill" style="width:' + pct + '%"></div></div></div>';
+    var pct = Math.min(100, Math.round(total / t * 100)), done = total >= t;
+    var msg = done ? '<span class="sb-ic">🚚</span> ارسال سفارش شما <b>رایگان</b> شد'
+      : '<span class="sb-ic">🚚</span> <b>' + money(t - total) + '</b> تا ارسال رایگان';
+    return '<div class="ship-bar' + (done ? ' done' : '') + '"><p>' + msg + '</p><div class="sb-track"><div class="sb-fill" style="width:' + pct + '%"></div>' +
+      '<span class="sb-dot" style="right:' + pct + '%">' + faDigits(pct) + '٪</span></div></div>';
+  }
+  function shippingFor(subtotal, cart) {
+    var cost = CONFIG.freeShipping && subtotal >= CONFIG.freeShipping ? 0 : (CONFIG.shippingCost || 0);
+    var g = giftState(cart), off = 0, productOff = 0;
+    if (g.inCart) {
+      var t = g.cfg.type, v = g.cfg.value || 0;
+      if (t === 'shipping_free') off = cost;
+      else if (t === 'shipping_amount') off = Math.min(cost, v);
+      else if (t === 'product_percent') productOff = Math.round(g.price * v / 100);
+      else if (t === 'product_amount') productOff = Math.min(g.price, v);
+    }
+    return { cost: cost, shipOff: off, productOff: productOff };
+  }
+  function giftState(cart) {
+    var cfg = CONFIG.gift || { ids: [] }, line = null;
+    (cart || getCart()).forEach(function (l) { if (!line && cfg.ids.indexOf(l.id) > -1) line = l; });
+    return { cfg: cfg, inCart: !!line, id: line && line.id, price: line && CATALOG[line.id] ? CATALOG[line.id].price : 0 };
   }
   function emptyHtml(text) {
     return '<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 6h15l-1.5 9h-12z"/><path d="M6 6 5 3H2"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg><p>' + text + '</p><a class="btn btn-outline" href="shop.html">رفتن به فروشگاه</a></div>';
@@ -115,8 +138,10 @@
       '<div class="coupon"><input placeholder="کد تخفیف" aria-label="کد تخفیف"><button class="btn btn-outline" type="button" data-coupon>اعمال کد</button></div></div>' +
       '<aside class="totals"><h3>جمع کل سبد خرید</h3>' + shipBar(total) +
       '<div class="row"><span>جمع جزء</span><span>' + money(total) + '</span></div>' +
-      '<div class="row"><span>حمل و نقل</span><span class="muted">در مرحله بعد محاسبه می‌شود</span></div>' +
-      '<div class="row total"><span>مجموع</span><span>' + money(total) + '</span></div>' +
+      (function () { var sh = shippingFor(total, cart); return '<div class="row"><span>هزینه ارسال</span><span>' + (sh.cost ? money(sh.cost) : 'رایگان') + '</span></div>' +
+        (sh.shipOff ? '<div class="row save"><span>تخفیف ارسال (هدیه انتخابی)</span><span>−' + money(sh.shipOff) + '</span></div>' : '') +
+        (sh.productOff ? '<div class="row save"><span>تخفیف هدیه انتخابی</span><span>−' + money(sh.productOff) + '</span></div>' : '') +
+        '<div class="row total"><span>مجموع</span><span>' + money(total + sh.cost - sh.shipOff - sh.productOff) + '</span></div>'; })() +
       '<a class="btn btn-block" href="checkout.html">ادامه جهت تسویه حساب</a></aside></div>';
   }
 
@@ -125,11 +150,31 @@
     if (!root) return;
     var cart = getCart();
     if (!cart.length) { root.innerHTML = '<p class="muted">سبد خرید خالی است.</p><a class="btn btn-outline btn-block" href="shop.html">بازگشت به فروشگاه</a>'; $$('[data-place-order]').forEach(function (b) { b.disabled = true; }); return; }
-    var total = cartTotal(cart);
-    root.innerHTML = cart.map(function (l) {
+    var total = cartTotal(cart), sh = shippingFor(total, cart);
+    root.innerHTML = shipBar(total) + cart.map(function (l) {
       var p = CATALOG[l.id]; if (!p) return '';
       return '<div class="row"><span>' + esc(p.name) + (l.variant ? '، ' + esc(l.variant) : '') + ' × ' + faDigits(l.qty) + '</span><span>' + money(p.price * l.qty) + '</span></div>';
-    }).join('') + '<div class="row"><span>جمع جزء</span><span>' + money(total) + '</span></div><div class="row total"><span>مجموع</span><span>' + money(total) + '</span></div>';
+    }).join('') + '<div class="row"><span>جمع جزء</span><span>' + money(total) + '</span></div>' +
+      '<div class="row"><span>هزینه ارسال</span><span>' + (sh.cost ? money(sh.cost) : 'رایگان') + '</span></div>' +
+      (sh.shipOff ? '<div class="row save"><span>تخفیف ارسال (هدیه انتخابی)</span><span>−' + money(sh.shipOff) + '</span></div>' : '') +
+      (sh.productOff ? '<div class="row save"><span>تخفیف هدیه انتخابی</span><span>−' + money(sh.productOff) + '</span></div>' : '') +
+      '<div class="row total"><span>مجموع</span><span>' + money(total + sh.cost - sh.shipOff - sh.productOff) + '</span></div>';
+    renderGiftOffer();
+  }
+
+  /* ---------- checkout gift offer (settings: CONFIG.gift / Customizer > Lemomiz > gift offer) ---------- */
+  function renderGiftOffer() {
+    var box = $('#checkout-gift'), cfg = CONFIG.gift;
+    if (!box || !cfg || !cfg.ids || !cfg.ids.length || !getCart().length) { if (box) box.innerHTML = ''; return; }
+    var g = giftState();
+    var cards = cfg.ids.map(function (id) {
+      var p = CATALOG[id]; if (!p) return '';
+      var picked = g.id === id;
+      return '<div class="gift-card' + (picked ? ' picked' : '') + '"><img src="' + p.thumb + '" alt=""><div class="gc-t"><b>' + esc(p.name) + '</b>' +
+        '<span class="gc-p">' + (p.reg > p.price ? '<del>' + money(p.reg).replace(' تومان', '') + '</del> ' : '') + money(p.price) + '</span></div>' +
+        '<button type="button" class="btn' + (picked ? ' btn-outline' : '') + '" data-gift-pick="' + id + '">' + (picked ? 'انتخاب شد ✓' : 'انتخاب هدیه') + '</button></div>';
+    }).join('');
+    box.innerHTML = '<section class="gift-offer' + (g.inCart ? ' on' : '') + '"><h3>' + esc(cfg.title) + '</h3><p>' + (g.inCart ? 'هدیه شما به سفارش اضافه شد و تخفیف اعمال شد.' : esc(cfg.text)) + '</p><div class="gift-cards">' + cards + '</div></section>';
   }
 
   /* ---------- login state (preview) ----------
@@ -317,6 +362,16 @@
 
   /* ---------- global click delegation ---------- */
   document.addEventListener('click', function (e) {
+    var gp = e.target.closest('[data-gift-pick]');
+    if (gp) {
+      var gid = +gp.getAttribute('data-gift-pick'), cart = getCart().filter(function (l) { return (CONFIG.gift.ids || []).indexOf(l.id) < 0; });
+      cart.push({ key: lineKey(gid, ''), id: gid, qty: 1, variant: '' });
+      setCart(cart); renderCheckoutSummary(); renderCartPage(); toast('هدیه به سفارش اضافه شد');
+      return;
+    }
+    var mo = e.target.closest('[data-modal-open]');
+    if (mo) { var m = document.getElementById(mo.getAttribute('data-modal-open')); if (m) { m.classList.add('open'); document.documentElement.style.overflow = 'hidden'; } return; }
+    if (e.target.closest('[data-modal-close]') || e.target.matches('[data-modal]')) { $$('[data-modal].open').forEach(function (m) { m.classList.remove('open'); }); document.documentElement.style.overflow = ''; return; }
     var t = e.target.closest('[data-open],[data-close],[data-add],[data-remove],[data-line-qty],[data-qty-step],[data-wish],[data-swatch],[data-auth-tab],[data-star],[data-coupon],[data-promo-close],[data-auth-set],[data-badge-min],[data-logout]');
     if (!t) return;
 
@@ -385,19 +440,59 @@
     else if (t.hasAttribute('data-promo-close')) { t.closest('.promo-bar').hidden = true; try { sessionStorage.setItem('lmz_promo_closed', '1'); } catch (er) {} }
   });
 
+  /* ---------- form validation: Persian messages in the theme's style ---------- */
+  function fieldMessage(el) {
+    var v = el.validity;
+    if (v.valueMissing) return el.type === 'checkbox' ? 'برای ادامه، این گزینه را تأیید کنید.' : (el.tagName === 'SELECT' ? 'یک گزینه را انتخاب کنید.' : 'این بخش را تکمیل کنید.');
+    if (v.typeMismatch && el.type === 'email') return 'نشانی ایمیل معتبر نیست؛ مثلا name@example.com';
+    if (v.tooShort) return 'دست‌کم ' + faDigits(el.minLength) + ' نویسه وارد کنید.';
+    if (v.patternMismatch) return el.getAttribute('data-msg') || 'قالب این بخش درست نیست.';
+    if (v.rangeUnderflow || v.rangeOverflow) return 'عدد واردشده در بازه مجاز نیست.';
+    return 'مقدار این بخش معتبر نیست.';
+  }
+  function clearError(el) {
+    var wrap = el.closest('.field, .check') || el.parentNode;
+    wrap.classList.remove('has-err');
+    var m = $('.err-msg', wrap); if (m) m.remove();
+    el.removeAttribute('aria-invalid');
+  }
+  function validateForm(f) {
+    var bad = [];
+    $$('input, select, textarea', f).forEach(function (el) {
+      if (el.disabled || el.type === 'hidden') return;
+      clearError(el);
+      if (!el.checkValidity()) {
+        bad.push(el);
+        var wrap = el.closest('.field, .check') || el.parentNode;
+        wrap.classList.add('has-err');
+        el.setAttribute('aria-invalid', 'true');
+        wrap.insertAdjacentHTML('beforeend', '<small class="err-msg" role="alert">' + fieldMessage(el) + '</small>');
+      }
+    });
+    if (bad.length) {
+      bad[0].focus({ preventScroll: true });
+      bad[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast(bad.length > 1 ? faDigits(bad.length) + ' بخش نیاز به بررسی دارد' : 'لطفا بخش مشخص‌شده را بررسی کنید');
+      return false;
+    }
+    return true;
+  }
+  document.addEventListener('input', function (e) { if (e.target.matches('[aria-invalid]') && e.target.checkValidity()) clearError(e.target); });
+  document.addEventListener('change', function (e) { if (e.target.matches('[aria-invalid]') && e.target.checkValidity()) clearError(e.target); });
+
   /* forms that only demo behaviour in the static preview */
   document.addEventListener('submit', function (e) {
     var f = e.target;
     if (f.matches('[data-search-form]')) { e.preventDefault(); runSearch($('input', f).value); return; }
     if (f.matches('[data-login]')) {
       e.preventDefault();
-      if (!f.checkValidity()) { f.reportValidity(); return; }
+      if (!validateForm(f)) return;
       setAuth('in'); toast('وارد شدید (پیش‌نمایش)'); window.scrollTo(0, 0);
       return;
     }
     if (f.matches('[data-demo-form]')) {
       e.preventDefault();
-      if (!f.checkValidity()) { f.reportValidity(); return; }
+      if (!validateForm(f)) return;
       var out = $('[data-demo-result]', f.parentNode) || $('[data-demo-result]');
       if (out) { out.hidden = false; out.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
       toast(f.getAttribute('data-demo-form') || 'ارسال شد');
@@ -557,6 +652,7 @@
   /* small API for page-specific scripts (e.g. pdp.js) */
   window.LMZ = { addToCart: addToCart, money: money, fa: faDigits, toast: toast, openPanel: openPanel, closePanels: closePanels };
 
+  $$('form').forEach(function (f) { f.noValidate = true; });
   mountAuthBadge();
   applyAuth();
   initCountdown();

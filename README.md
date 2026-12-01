@@ -1,6 +1,6 @@
 # Lemomiz theme
 
-Static HTML rebuild of [lemomiz.com](https://lemomiz.com) in a warm, ugmonk-style design. It is the visual prototype for the upcoming WordPress/WooCommerce theme.
+Static HTML rebuild of [lemomiz.com](https://lemomiz.com) in a warm, ugmonk-style design. It is the visual prototype of the WordPress/WooCommerce theme in `wp-theme/`.
 
 ## Structure
 
@@ -10,10 +10,16 @@ build/
   data/           product, category, post and page data exported from the live site
 html/
   *.html          generated pages (home, shop, categories, products, blog, posts, info pages, cart, checkout, account, Yalda festival)
-  assets/css/     lemomiz.css (base) + theme.css (warm theme, all page layouts)
+  assets/css/     base.css (tokens, base) + theme.css (warm theme, all page layouts)
   assets/js/      lemomiz.js (cart, search, menus, login preview), pdp.js (product page), catalog.js (generated)
   assets/fonts/   IRANYekanX
+wp-theme/
+  lemomiz/        WordPress parent theme (all settings in Customizer > Lemomiz settings)
+  lemomiz-child/  child theme to activate; own changes go here and survive parent updates
+  dist/           lemomiz.zip and lemomiz-child.zip, ready to upload
 ```
+
+See `wp-theme/README.md` for install and update steps.
 
 ## Build
 

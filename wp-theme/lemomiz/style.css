@@ -1,0 +1,18 @@
+/*
+Theme Name: Lemomiz
+Theme URI: https://lemomiz.com
+Author: Lemomiz Studio
+Author URI: https://lemomiz.com
+Description: Warm, detail-obsessed WooCommerce theme for Lemomiz (RTL, Persian). Every store feature lives in Appearance > Customize > Lemomiz settings: announcement bar, festival, header and mega menu, corporate gifts, home sections, multi-buy pricing, free shipping, checkout gift offer, product page, contact channels, account, footer and form messages.
+Version: 1.0.0
+Requires at least: 6.2
+Tested up to: 6.7
+Requires PHP: 7.4
+License: Proprietary
+Text Domain: lemomiz
+Tags: rtl-language-support, e-commerce, custom-colors, custom-logo, custom-menu
+WC requires at least: 7.8
+WC tested up to: 9.4
+*/
+
+/* Styles live in assets/css/base.css, assets/css/theme.css and assets/css/wp.css. */
