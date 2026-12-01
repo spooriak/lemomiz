@@ -4,3 +4,6 @@ dev/build/
 dist/
 *.zip
 dev/wordpress-dl/
+*.png
+!plugin/lemomiz-finance-dashboard/app-dist/**/*.png
+!plugin/lemomiz-finance-dashboard/assets/**/*.png
